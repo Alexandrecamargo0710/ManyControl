@@ -10,7 +10,11 @@ public class SyncService
     private const string LastSyncModeKey = "manycontrol_last_sync_mode";
     private const string LastExportPathKey = "manycontrol_last_export_path";
     private const string LastSyncedDataVersionUtcKey = "manycontrol_last_synced_data_version_utc";
+#if DEBUG
+    private const string SyncFileName = "manycontrol-teste.json";
+#else
     private const string SyncFileName = "manycontrol-sync.json";
+#endif
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -325,6 +329,26 @@ public class SyncService
     private static bool VersionsAreEqual(DateTime left, DateTime right)
     {
         return Math.Abs((left - right).TotalSeconds) < 1;
+    }
+
+    public void ResetSyncState()
+    {
+        try
+        {
+            if (File.Exists(_syncFilePath))
+            {
+                File.Delete(_syncFilePath);
+            }
+        }
+        catch
+        {
+            // Ignora se o arquivo estiver bloqueado temporariamente
+        }
+
+        Preferences.Remove(LastSyncUtcKey);
+        Preferences.Remove(LastSyncModeKey);
+        Preferences.Remove(LastExportPathKey);
+        Preferences.Remove(LastSyncedDataVersionUtcKey);
     }
 }
 

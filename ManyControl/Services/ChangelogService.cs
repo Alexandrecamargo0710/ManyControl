@@ -35,10 +35,34 @@ public class ChangelogService
     [
         new VersaoInfo
         {
+            Numero = "v1.0.26",
+            DataLancamento = "14/10/2026",
+            Titulo = "Troca de Conta Dinâmica e Mais Fluidez",
+            IsAtual = true,
+            Destaques =
+            [
+                new DestaqueInfo
+                {
+                    Tipo = "Novidade",
+                    Titulo = "Troca de conta dinâmica",
+                    Descricao = "Agora é possível trocar a conta Google sem perder ou mesclar os dados com outra conta.",
+                    Icone = "🔄"
+                },
+                new DestaqueInfo
+                {
+                    Tipo = "Melhoria",
+                    Titulo = "App mais fluído",
+                    Descricao = "Otimização do app para ele responder mais rápido.",
+                    Icone = "⚡"
+                }
+            ]
+        },
+        new VersaoInfo
+        {
             Numero = "v1.0.25",
             DataLancamento = "03/10/2026",
             Titulo = "Otimização Extrema de Performance",
-            IsAtual = true,
+            IsAtual = false,
             Destaques =
             [
                 new DestaqueInfo

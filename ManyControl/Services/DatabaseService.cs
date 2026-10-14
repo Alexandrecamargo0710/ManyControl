@@ -34,6 +34,18 @@ public class DatabaseService
         await EnsureDeletedAtColumnsAsync(context);
         await EnsureDespesaPagamentoColumnsAsync(context);
 
+        try
+        {
+            await context.Database.ExecuteSqlRawAsync(@"
+                CREATE INDEX IF NOT EXISTS idx_despesas_data_deleted ON Despesas(Data, DeletedAt);
+                CREATE INDEX IF NOT EXISTS idx_receitas_data_deleted ON Receitas(Data, DeletedAt);
+            ");
+        }
+        catch
+        {
+            // Índices opcionais se a tabela estiver sendo criada
+        }
+
         if (!await context.Categorias.AnyAsync())
         {
             context.Categorias.AddRange(

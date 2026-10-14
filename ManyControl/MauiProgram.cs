@@ -12,7 +12,11 @@ public static class MauiProgram
     public static MauiApp CreateMauiApp()
     {
         var builder = MauiApp.CreateBuilder();
+#if DEBUG
+        var dbPath = Path.Combine(FileSystem.AppDataDirectory, "manycontrol-teste.db");
+#else
         var dbPath = Path.Combine(FileSystem.AppDataDirectory, "manycontrol-sync.db");
+#endif
 
         builder
             .UseMauiApp<App>()
@@ -53,10 +57,6 @@ public static class MauiProgram
         using var scope = app.Services.CreateScope();
         var databaseService = scope.ServiceProvider.GetRequiredService<DatabaseService>();
         databaseService.InitializeAsync().GetAwaiter().GetResult();
-
-        var financeService = scope.ServiceProvider.GetRequiredService<FinanceService>();
-        financeService.LimparDespesasRecorrentesFuturasAsync().GetAwaiter().GetResult();
-        financeService.ProcessarDespesasRecorrentesAsync(DateTime.Today).GetAwaiter().GetResult();
 
         return app;
     }

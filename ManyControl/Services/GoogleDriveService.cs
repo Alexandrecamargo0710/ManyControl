@@ -13,15 +13,24 @@ public class GoogleDriveService
 {
     private const string ClientIdKey = "manycontrol_google_client_id";
     private const string ClientSecretKey = "manycontrol_google_client_secret";
+#if DEBUG
+    private const string VisibleBackupFolderName = "ManyControl-Teste";
+    private const string SyncFileName = "manycontrol-teste.json";
+#else
     private const string VisibleBackupFolderName = "ManyControl";
     private const string SyncFileName = "manycontrol-sync.json";
+#endif
     private static readonly string[] Scopes = [DriveService.Scope.DriveAppdata, DriveService.Scope.DriveFile];
 
     private readonly string _tokenFolder;
 
     public GoogleDriveService()
     {
+#if DEBUG
+        _tokenFolder = Path.Combine(FileSystem.AppDataDirectory, "google-drive-token-teste");
+#else
         _tokenFolder = Path.Combine(FileSystem.AppDataDirectory, "google-drive-token");
+#endif
     }
 
     public static string DefaultClientId => GoogleSecrets.DefaultClientId;

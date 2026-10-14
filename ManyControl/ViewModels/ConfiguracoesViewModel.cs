@@ -9,6 +9,7 @@ public partial class ConfiguracoesViewModel : ObservableObject
     private readonly SyncService _syncService;
     private readonly UpdateService _updateService;
     private readonly IDialogService _dialogService;
+    private readonly FinanceService _financeService;
 
     [ObservableProperty]
     public partial string LastSyncText { get; set; } = "Nunca sincronizado";
@@ -72,12 +73,13 @@ public partial class ConfiguracoesViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsHistoricoModalOpen { get; set; }
 
-    public ConfiguracoesViewModel(SyncService syncService, UpdateService updateService, IDialogService dialogService, ChangelogService changelogService)
+    public ConfiguracoesViewModel(SyncService syncService, UpdateService updateService, IDialogService dialogService, ChangelogService changelogService, FinanceService financeService)
     {
         _syncService = syncService;
         _updateService = updateService;
         _dialogService = dialogService;
         _changelogService = changelogService;
+        _financeService = financeService;
 
         var savedTheme = Preferences.Get("app_theme", "Dark");
         IsDarkTheme = savedTheme != "Light";
@@ -210,8 +212,8 @@ public partial class ConfiguracoesViewModel : ObservableObject
     {
         var confirm = await _dialogService.ShowConfirmationAsync(
             "Desconectar Google Drive",
-            "Deseja desconectar sua conta do Google Drive deste dispositivo?",
-            "Desconectar",
+            "Deseja salvar e desconectar? Faremos uma sincronização final para garantir que tudo esteja salvo no seu Google Drive e limparemos a memória deste aparelho",
+            "Salvar e Desconectar",
             "Cancelar");
 
         if (!confirm)
@@ -219,12 +221,47 @@ public partial class ConfiguracoesViewModel : ObservableObject
             return;
         }
 
-        _syncService.DisconnectGoogleDrive();
-        ConnectedEmail = string.Empty;
-        await AtualizarStatusAsync();
-        SyncStatusText = "Conta desconectada.";
+        IsSyncing = true;
+        SyncStatusText = "Sincronizando dados antes de desconectar...";
 
-        await _dialogService.ShowAlertAsync("Desconectado", "Sua conta do Google foi desconectada com sucesso.", "OK");
+        try
+        {
+            var syncResult = await _syncService.SyncAsync();
+            if (!syncResult.Success)
+            {
+                await _dialogService.ShowAlertAsync(
+                    "Falha ao Sincronizar",
+                    $"Não foi possível sincronizar suas alterações com o Google Drive ({syncResult.Message}).\n\nPara evitar qualquer perda de dados, sua conta NÃO foi desconectada e as informações continuam salvas no aparelho.",
+                    "Entendi");
+                SyncStatusText = "Desconexão cancelada por segurança.";
+                return;
+            }
+
+            _syncService.DisconnectGoogleDrive();
+            _syncService.ResetSyncState();
+            await _financeService.ResetLocalDataAsync();
+
+            ConnectedEmail = string.Empty;
+            await AtualizarStatusAsync();
+            SyncStatusText = "Conta desconectada e aparelho limpo.";
+
+            await _dialogService.ShowAlertAsync(
+                "Desconectado com Sucesso",
+                "Sua conta foi desconectada, os dados foram salvos no Google Drive e a memória deste aparelho foi limpa.",
+                "OK");
+        }
+        catch (Exception ex)
+        {
+            await _dialogService.ShowAlertAsync(
+                "Erro na Desconexão",
+                $"Ocorreu um erro ao tentar sincronizar ({ex.Message}). Para sua segurança, a conta continua conectada e nenhum dado foi apagado.",
+                "Entendi");
+            SyncStatusText = "Erro na sincronização prévia.";
+        }
+        finally
+        {
+            IsSyncing = false;
+        }
     }
 
     [RelayCommand]

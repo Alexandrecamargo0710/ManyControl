@@ -56,6 +56,8 @@ public class FinanceDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(e => e.CategoriaId)
                 .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasIndex(e => new { e.Data, e.DeletedAt });
         });
 
         modelBuilder.Entity<Despesa>(entity =>
@@ -75,6 +77,8 @@ public class FinanceDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(e => e.CategoriaId)
                 .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasIndex(e => new { e.Data, e.DeletedAt });
         });
 
         base.OnModelCreating(modelBuilder);

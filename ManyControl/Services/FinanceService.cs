@@ -1,4 +1,4 @@
-﻿using ManyControl.Data;
+using ManyControl.Data;
 using ManyControl.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -53,10 +53,12 @@ public class FinanceService
     public async Task<List<Receita>> GetReceitasPorMesAsync(int ano, int mes)
     {
         await using var context = await _contextFactory.CreateDbContextAsync();
+        var inicio = new DateTime(ano, mes, 1);
+        var fim = inicio.AddMonths(1);
 
         return await context.Receitas
             .AsNoTracking()
-            .Where(r => r.DeletedAt == null && r.Data.Year == ano && r.Data.Month == mes)
+            .Where(r => r.DeletedAt == null && r.Data >= inicio && r.Data < fim)
             .Include(r => r.Categoria)
             .OrderByDescending(r => r.Data)
             .ThenByDescending(r => r.UpdatedAt)
@@ -66,10 +68,12 @@ public class FinanceService
     public async Task<List<Despesa>> GetDespesasPorMesAsync(int ano, int mes)
     {
         await using var context = await _contextFactory.CreateDbContextAsync();
+        var inicio = new DateTime(ano, mes, 1);
+        var fim = inicio.AddMonths(1);
 
         return await context.Despesas
             .AsNoTracking()
-            .Where(d => d.DeletedAt == null && d.Data.Year == ano && d.Data.Month == mes)
+            .Where(d => d.DeletedAt == null && d.Data >= inicio && d.Data < fim)
             .Include(d => d.Categoria)
             .OrderByDescending(d => d.Data)
             .ThenByDescending(d => d.UpdatedAt)
@@ -79,38 +83,34 @@ public class FinanceService
     public async Task<decimal> GetTotalReceitasPorMesAsync(int ano, int mes)
     {
         await using var context = await _contextFactory.CreateDbContextAsync();
+        var inicio = new DateTime(ano, mes, 1);
+        var fim = inicio.AddMonths(1);
 
         return await context.Receitas
-            .Where(r => r.DeletedAt == null && r.Recebida && r.Data.Year == ano && r.Data.Month == mes)
+            .Where(r => r.DeletedAt == null && r.Recebida && r.Data >= inicio && r.Data < fim)
             .SumAsync(r => (decimal?)r.Valor) ?? 0m;
     }
 
     public async Task<decimal> GetTotalReceitasPendentesPorMesAsync(int ano, int mes)
     {
         await using var context = await _contextFactory.CreateDbContextAsync();
+        var inicio = new DateTime(ano, mes, 1);
+        var fim = inicio.AddMonths(1);
 
         return await context.Receitas
-            .Where(r => r.DeletedAt == null && !r.Recebida && r.Data.Year == ano && r.Data.Month == mes)
+            .Where(r => r.DeletedAt == null && !r.Recebida && r.Data >= inicio && r.Data < fim)
             .SumAsync(r => (decimal?)r.Valor) ?? 0m;
     }
 
     public async Task<decimal> GetTotalDespesasPorMesAsync(int ano, int mes)
     {
         await using var context = await _contextFactory.CreateDbContextAsync();
+        var inicio = new DateTime(ano, mes, 1);
+        var fim = inicio.AddMonths(1);
 
         return await context.Despesas
-            .Where(d => d.DeletedAt == null && d.Data.Year == ano && d.Data.Month == mes)
+            .Where(d => d.DeletedAt == null && d.Data >= inicio && d.Data < fim)
             .SumAsync(d => (decimal?)d.Valor) ?? 0m;
-    }
-
-    public async Task<int> ProcessarDespesasRecorrentesAsync(DateTime dataReferencia)
-    {
-        return await Task.FromResult(0);
-    }
-
-    public async Task LimparDespesasRecorrentesFuturasAsync()
-    {
-        await Task.CompletedTask;
     }
 
     public async Task<decimal> GetTotalReceitasAsync()
@@ -143,18 +143,22 @@ public class FinanceService
     public async Task<decimal> GetTotalDespesasPagasPorMesAsync(int ano, int mes)
     {
         await using var context = await _contextFactory.CreateDbContextAsync();
+        var inicio = new DateTime(ano, mes, 1);
+        var fim = inicio.AddMonths(1);
 
         return await context.Despesas
-            .Where(d => d.DeletedAt == null && d.Data.Year == ano && d.Data.Month == mes && d.Paga)
+            .Where(d => d.DeletedAt == null && d.Data >= inicio && d.Data < fim && d.Paga)
             .SumAsync(d => (decimal?)d.Valor) ?? 0m;
     }
 
     public async Task<decimal> GetTotalDespesasPendentesPorMesAsync(int ano, int mes)
     {
         await using var context = await _contextFactory.CreateDbContextAsync();
+        var inicio = new DateTime(ano, mes, 1);
+        var fim = inicio.AddMonths(1);
 
         return await context.Despesas
-            .Where(d => d.DeletedAt == null && d.Data.Year == ano && d.Data.Month == mes && !d.Paga)
+            .Where(d => d.DeletedAt == null && d.Data >= inicio && d.Data < fim && !d.Paga)
             .SumAsync(d => (decimal?)d.Valor) ?? 0m;
     }
 
@@ -546,5 +550,25 @@ public class FinanceService
         {
             await context.SaveChangesAsync();
         }
+    }
+
+    public async Task ResetLocalDataAsync()
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync();
+
+        await context.Database.ExecuteSqlRawAsync("DELETE FROM Despesas; DELETE FROM Receitas; DELETE FROM Categorias;");
+
+        context.Categorias.AddRange(
+            new Categoria { Id = Guid.Parse("10000000-0000-0000-0000-000000000001"), Nome = "Salário", Tipo = "Receita" },
+            new Categoria { Id = Guid.Parse("10000000-0000-0000-0000-000000000002"), Nome = "Freelance", Tipo = "Receita" },
+            new Categoria { Id = Guid.Parse("10000000-0000-0000-0000-000000000003"), Nome = "Investimentos", Tipo = "Receita" },
+            new Categoria { Id = Guid.Parse("20000000-0000-0000-0000-000000000001"), Nome = "Alimentação", Tipo = "Despesa" },
+            new Categoria { Id = Guid.Parse("20000000-0000-0000-0000-000000000002"), Nome = "Transporte", Tipo = "Despesa" },
+            new Categoria { Id = Guid.Parse("20000000-0000-0000-0000-000000000003"), Nome = "Moradia", Tipo = "Despesa" },
+            new Categoria { Id = Guid.Parse("20000000-0000-0000-0000-000000000004"), Nome = "Saúde", Tipo = "Despesa" },
+            new Categoria { Id = Guid.Parse("20000000-0000-0000-0000-000000000005"), Nome = "Assinaturas", Tipo = "Despesa" }
+        );
+
+        await context.SaveChangesAsync();
     }
 }

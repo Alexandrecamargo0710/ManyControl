@@ -38,8 +38,12 @@ ManyControl.apk
 *.sqlite3
 manycontrol-sync.db
 manycontrol-sync.json
+manycontrol-teste.db*
+manycontrol-teste.json
 google-drive-token/
 .google-drive-token/
+google-drive-token-teste/
+.google-drive-token-teste/
 
 # Credenciais e Segredos Locais
 GoogleSecrets.cs
