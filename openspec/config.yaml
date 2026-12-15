@@ -1,0 +1,32 @@
+schema: spec-driven
+
+context: |
+  Language: Português (pt-BR)
+  All artifacts must be written in Português (pt-BR).
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+  Preserve JSON schema compatibility of SyncPackage (Categorias, Receitas, Despesas, DeletedAt, UpdatedAt, GrupoId) with ManyControl Web.
+  Preserve #if DEBUG test environment isolation (manycontrol-teste.db, manycontrol-teste.json, ManyControl-Teste, google-drive-token-teste).
+  Never commit, tag, or push releases to GitHub without explicit user authorization.
+  Never include sensitive or potentially sensitive data (API keys, OAuth Client IDs/Secrets, tokens, personal emails, local user-specific paths, or real personal financial records) in any OpenSpec artifact.
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
