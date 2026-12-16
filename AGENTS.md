@@ -1,0 +1,29 @@
+# Diretrizes Obrigatórias do Projeto — ManyControl
+
+Estas regras estão sempre ativas em todas as conversas deste repositório, inclusive em pedidos rápidos fora do fluxo explícito do OpenSpec.
+
+## 1. Guardião Automático das Especificações (`openspec/specs/`)
+
+Antes de editar qualquer lógica C# ou comportamento XAML que envolva regras de negócio, cálculos, banco SQLite, autenticação, sincronização ou atualizações, **leia obrigatoriamente** a especificação oficial correspondente:
+
+- `openspec/specs/despesas-e-parcelas/spec.md` — Cadastro avulso/repetido (`GrupoId`), status de pagamento, edição inteligente e exclusão lógica (*tombstone*).
+- `openspec/specs/receitas-e-balanco/spec.md` — Receitas recebidas vs. a receber, cálculo do Balanço do Mês, consultas por intervalo indexado, limite `Take(6)` no Início e filtros do Extrato.
+- `openspec/specs/sincronizacao-e-contas/spec.md` — SQLite `WAL` + categorias padrão, OAuth Google (`prompt=select_account consent`), merge *Last-Write-Wins*, backups locais, desconexão segura e isolamento `Debug`/`Release`.
+- `openspec/specs/atualizacao-e-configuracoes/spec.md` — Auto-update via GitHub Releases (`.exe` / `.apk`), persistência de tema Claro/Escuro e histórico de versões.
+
+## 2. Protocolo quando uma "Correção Pequena" Afetar uma Regra
+
+Se o usuário pedir uma alteração rápida direto no chat (sem acionar o OpenSpec) e ela **conflitar, alterar ou invalidar** qualquer `Requirement` ou `Scenario` de `openspec/specs/`:
+
+1. **PARE antes de editar o código.**
+2. Explique de forma objetiva qual regra e arquivo de `openspec/specs/` seriam impactados.
+3. Pergunte ao usuário como prefere seguir:
+   - **(a)** Resolver o ajuste sem quebrar a regra atual;
+   - **(b)** Aplicar a mudança e já atualizar a spec correspondente (rodando `openspec validate --specs --strict`); ou
+   - **(c)** Abrir uma proposta estruturada pelo OpenSpec (`openspec-propose`).
+
+## 3. Travas de Segurança e Versionamento
+
+- **Commits e Releases:** Nunca execute `git commit`, `git tag` ou `git push` sem autorização explícita do usuário.
+- **Isolamento `#if DEBUG`:** Nunca remova ou enfraqueça o isolamento entre `Debug` (`manycontrol-teste.db`, `google-drive-token-teste`, `manycontrol-teste.json`, `ManyControl-Teste`) e `Release`.
+- **Repositório Público (Zero Dados Sensíveis):** Nunca inclua chaves de API, OAuth Client IDs/Secrets, tokens, e-mails pessoais, caminhos locais da máquina do usuário ou registros financeiros reais em arquivos versionados ou documentos de `openspec/`.
