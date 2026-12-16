@@ -19,14 +19,13 @@ context: |
 #     tasks:
 #       - Break tasks into chunks of max 2 hours
 
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+operations:
+  apply:
+    guidance:
+      - "Antes de editar código, verifique a branch Git atual. Nunca implemente direto em main ou develop."
+      - "Para features e implementações maiores (feat/*, perf/*, refactor/*), crie a branch em kebab-case a partir de develop (garantindo antes que develop esteja atualizada com main)."
+      - "Para correções urgentes isoladas (hotfix/* ou fix/*), crie a branch a partir de main."
+  archive:
+    guidance:
+      - "Após arquivar, pergunte ao usuário se já pode fazer o merge conforme a trilha usada: na develop (branch de testes) para implementações maiores, ou na main (atualizando a develop logo em seguida) para correções rápidas."
+      - "Nunca execute commit, merge, push ou exclusão da branch temporária sem autorização explícita do usuário."

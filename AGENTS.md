@@ -22,8 +22,24 @@ Se o usuário pedir uma alteração rápida direto no chat (sem acionar o OpenSp
    - **(b)** Aplicar a mudança e já atualizar a spec correspondente (rodando `openspec validate --specs --strict`); ou
    - **(c)** Abrir uma proposta estruturada pelo OpenSpec (`openspec-propose`).
 
-## 3. Travas de Segurança e Versionamento
+## 3. Padrão de Branches e Fluxo Git (Modelo em 2 Trilhas)
 
-- **Commits e Releases:** Nunca execute `git commit`, `git tag` ou `git push` sem autorização explícita do usuário.
+Nenhum código novo deve ser desenvolvido diretamente em `main` ou `develop`. Antes de iniciar qualquer implementação, verifique a branch atual (`git branch --show-current`) e utilize uma branch de trabalho padronizada em minúsculas (`kebab-case`):
+
+- **Prefixos obrigatórios:** `feat/<nome>`, `fix/<nome>` (ou `hotfix/<nome>`), `perf/<nome>`, `refactor/<nome>`, `docs/<nome>`, `chore/<nome>`.
+- **Trilha Completa — Implementações Maiores e Features (`feat/*`, `perf/*`, `refactor/*`):**
+  1. Garantir que a `develop` esteja atualizada com a `main`;
+  2. Criar a branch de trabalho a partir da `develop`;
+  3. Implementar e validar em modo `Debug`;
+  4. Fazer merge na `develop` (branch de testes) para validar tudo funcionando junto;
+  5. Quando aprovado para lançamento, fazer merge de `develop` → `main` e remover a branch temporária.
+- **Trilha Rápida — Correções Urgentes Isoladas e Manutenção (`hotfix/*`, `fix/*`, `docs/*`, `chore/*`):**
+  1. Criar a branch a partir da `main`;
+  2. Validar e fazer merge na `main` (quando autorizado);
+  3. **Sincronização obrigatória pós-merge (`main` → `develop`):** atualizar imediatamente a `develop` com a `main` para que a branch de testes nunca fique defasada, e remover a branch temporária.
+
+## 4. Travas de Segurança e Versionamento
+
+- **Commits, Merges e Releases:** Nunca execute `git commit`, `git merge`, `git tag`, `git push` ou exclusão de branches sem autorização explícita do usuário.
 - **Isolamento `#if DEBUG`:** Nunca remova ou enfraqueça o isolamento entre `Debug` (`manycontrol-teste.db`, `google-drive-token-teste`, `manycontrol-teste.json`, `ManyControl-Teste`) e `Release`.
 - **Repositório Público (Zero Dados Sensíveis):** Nunca inclua chaves de API, OAuth Client IDs/Secrets, tokens, e-mails pessoais, caminhos locais da máquina do usuário ou registros financeiros reais em arquivos versionados ou documentos de `openspec/`.

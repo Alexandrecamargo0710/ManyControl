@@ -1,3 +1,19 @@
 <Solution>
+  <Folder Name="/openspec/">
+    <File Path="AGENTS.md" />
+    <File Path="openspec/config.yaml" />
+  </Folder>
+  <Folder Name="/openspec/specs/atualizacao-e-configuracoes/">
+    <File Path="openspec/specs/atualizacao-e-configuracoes/spec.md" />
+  </Folder>
+  <Folder Name="/openspec/specs/despesas-e-parcelas/">
+    <File Path="openspec/specs/despesas-e-parcelas/spec.md" />
+  </Folder>
+  <Folder Name="/openspec/specs/receitas-e-balanco/">
+    <File Path="openspec/specs/receitas-e-balanco/spec.md" />
+  </Folder>
+  <Folder Name="/openspec/specs/sincronizacao-e-contas/">
+    <File Path="openspec/specs/sincronizacao-e-contas/spec.md" />
+  </Folder>
   <Project Path="ManyControl/ManyControl.csproj" />
 </Solution>
