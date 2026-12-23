@@ -63,6 +63,18 @@ public partial class ExtratoViewModel : ObservableObject
     public partial bool IsFiltroPagas { get; set; }
 
     [ObservableProperty]
+    public partial string TextoPesquisa { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool TemTextoPesquisa { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsListaVazia { get; set; }
+
+    [ObservableProperty]
+    public partial string MensagemListaVazia { get; set; } = "Nenhum lançamento encontrado neste mês.";
+
+    [ObservableProperty]
     public partial double ProporcaoDespesas { get; set; }
 
     [ObservableProperty]
@@ -118,6 +130,9 @@ public partial class ExtratoViewModel : ObservableObject
 
     private Guid? _editingId;
     private string _editingTipo = string.Empty;
+    private List<TransacaoItemViewModel> _todasTransacoesMes = new();
+    private CancellationTokenSource? _pesquisaDebounceCts;
+    private string _ultimoTermoNormalizado = string.Empty;
 
     [ObservableProperty]
     public partial bool IsDarkTheme { get; set; } = true;
@@ -148,6 +163,7 @@ public partial class ExtratoViewModel : ObservableObject
     [RelayCommand]
     public async Task CarregarMesAsync()
     {
+        CancelarDebouncePesquisa();
         IsCarregando = true;
         try
         {
@@ -188,72 +204,183 @@ public partial class ExtratoViewModel : ObservableObject
                 ProporcaoTexto = "Nenhuma movimentação registrada no mês";
             }
 
-            var lista = new List<TransacaoItemViewModel>();
+            var termo = TextoPesquisa?.Trim() ?? string.Empty;
+            _ultimoTermoNormalizado = termo;
 
-            if (FiltroTipo is "Todos" or "Receitas")
+            var todosItens = new List<TransacaoItemViewModel>(receitas.Count + despesas.Count);
+
+            foreach (var r in receitas)
             {
-                foreach (var r in receitas)
+                var item = new TransacaoItemViewModel
                 {
-                    lista.Add(new TransacaoItemViewModel
-                    {
-                        Id = r.Id,
-                        Tipo = "Receita",
-                        Descricao = r.Descricao,
-                        Valor = r.Valor,
-                        Data = r.Data,
-                        Vencimento = null,
-                        Recorrente = false,
-                        Paga = false,
-                        Recebida = r.Recebida,
-                        ValorTexto = $"+ {r.Valor.ToString("C", PtBr)}",
-                        ValorCor = r.Recebida ? "#10B981" : "#FBBF24",
-                        TipoBadge = r.Recebida ? "✓ Recebida" : "⏳ A receber",
-                        TipoBadgeCor = r.Recebida ? "#064E3B" : "#78350F",
-                        ReceitaOriginal = r
-                    });
-                }
+                    Id = r.Id,
+                    Tipo = "Receita",
+                    Descricao = r.Descricao,
+                    Valor = r.Valor,
+                    Data = r.Data,
+                    Vencimento = null,
+                    Recorrente = false,
+                    Paga = false,
+                    Recebida = r.Recebida,
+                    ValorTexto = $"+ {r.Valor.ToString("C", PtBr)}",
+                    ValorCor = r.Recebida ? "#10B981" : "#FBBF24",
+                    TipoBadge = r.Recebida ? "✓ Recebida" : "⏳ A receber",
+                    TipoBadgeCor = r.Recebida ? "#064E3B" : "#78350F",
+                    ReceitaOriginal = r
+                };
+                item.IsVisivel = EstaVisivelNoFiltro(item, FiltroTipo, termo);
+                todosItens.Add(item);
             }
 
-            if (FiltroTipo is "Todos" or "Despesas" or "Pendentes" or "Pagas")
+            foreach (var d in despesas)
             {
-                var despesasFiltradas = despesas;
-                if (FiltroTipo == "Pendentes")
+                var item = new TransacaoItemViewModel
                 {
-                    despesasFiltradas = despesas.Where(d => !d.Paga).ToList();
-                }
-                else if (FiltroTipo == "Pagas")
-                {
-                    despesasFiltradas = despesas.Where(d => d.Paga).ToList();
-                }
-
-                foreach (var d in despesasFiltradas)
-                {
-                    lista.Add(new TransacaoItemViewModel
-                    {
-                        Id = d.Id,
-                        Tipo = "Despesa",
-                        Descricao = d.Descricao,
-                        Valor = d.Valor,
-                        Data = d.Data,
-                        Vencimento = d.Vencimento,
-                        Recorrente = d.Recorrente,
-                        Paga = d.Paga,
-                        ValorTexto = $"- {d.Valor.ToString("C", PtBr)}",
-                        ValorCor = "#EF4444", // Vermelho
-                        TipoBadge = d.Recorrente ? "Recorrente" : "Despesa",
-                        TipoBadgeCor = d.Recorrente ? "#4C1D95" : "#7F1D1D",
-                        DespesaOriginal = d
-                    });
-                }
+                    Id = d.Id,
+                    Tipo = "Despesa",
+                    Descricao = d.Descricao,
+                    Valor = d.Valor,
+                    Data = d.Data,
+                    Vencimento = d.Vencimento,
+                    Recorrente = d.Recorrente,
+                    Paga = d.Paga,
+                    ValorTexto = $"- {d.Valor.ToString("C", PtBr)}",
+                    ValorCor = "#EF4444",
+                    TipoBadge = d.Recorrente ? "Recorrente" : "Despesa",
+                    TipoBadgeCor = d.Recorrente ? "#4C1D95" : "#7F1D1D",
+                    DespesaOriginal = d
+                };
+                item.IsVisivel = EstaVisivelNoFiltro(item, FiltroTipo, termo);
+                todosItens.Add(item);
             }
-            Transacoes = new ObservableCollection<TransacaoItemViewModel>(lista.OrderByDescending(x => x.Data).ThenByDescending(x => x.Descricao));
 
-            TotalTransacoesMes = Transacoes.Count;
+            _todasTransacoesMes = todosItens
+                .OrderByDescending(x => x.Data)
+                .ThenByDescending(x => x.Descricao)
+                .ToList();
+
+            Transacoes = new ObservableCollection<TransacaoItemViewModel>(_todasTransacoesMes);
+            AtualizarContadoresEstadoLista(termo);
         }
         finally
         {
             IsCarregando = false;
         }
+    }
+
+    partial void OnTextoPesquisaChanged(string value)
+    {
+        TemTextoPesquisa = !string.IsNullOrEmpty(value);
+        var termoNormalizado = value?.Trim() ?? string.Empty;
+
+        CancelarDebouncePesquisa();
+
+        if (string.Equals(_ultimoTermoNormalizado, termoNormalizado, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _pesquisaDebounceCts = cts;
+        _ = AplicarFiltrosComDebounceAsync(cts.Token);
+    }
+
+    private async Task AplicarFiltrosComDebounceAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(50, cancellationToken);
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                AplicarFiltros();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void CancelarDebouncePesquisa()
+    {
+        _pesquisaDebounceCts?.Cancel();
+        _pesquisaDebounceCts?.Dispose();
+        _pesquisaDebounceCts = null;
+    }
+
+    [RelayCommand]
+    public void LimparPesquisa()
+    {
+        CancelarDebouncePesquisa();
+        TextoPesquisa = string.Empty;
+
+        if (!string.Equals(_ultimoTermoNormalizado, string.Empty, StringComparison.Ordinal))
+        {
+            CancelarDebouncePesquisa();
+            AplicarFiltros();
+        }
+    }
+
+    private static bool EstaVisivelNoFiltro(TransacaoItemViewModel item, string filtroTipo, string termo)
+    {
+        var passaTipo = filtroTipo switch
+        {
+            "Receitas" => item.IsReceita,
+            "Despesas" => item.IsDespesa,
+            "Pendentes" => item.IsDespesa && !item.Paga,
+            "Pagas" => item.IsDespesa && item.Paga,
+            _ => true
+        };
+
+        return passaTipo && CorrespondePesquisa(item.Descricao, termo);
+    }
+
+    private static bool CorrespondePesquisa(string? descricao, string termo)
+    {
+        if (string.IsNullOrEmpty(termo))
+        {
+            return true;
+        }
+
+        if (string.IsNullOrEmpty(descricao))
+        {
+            return false;
+        }
+
+        return PtBr.CompareInfo.IndexOf(
+            descricao,
+            termo,
+            CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
+    }
+
+    private void AplicarFiltros()
+    {
+        var termo = TextoPesquisa?.Trim() ?? string.Empty;
+        _ultimoTermoNormalizado = termo;
+
+        foreach (var item in _todasTransacoesMes)
+        {
+            item.IsVisivel = EstaVisivelNoFiltro(item, FiltroTipo, termo);
+        }
+
+        AtualizarContadoresEstadoLista(termo);
+    }
+
+    private void AtualizarContadoresEstadoLista(string termo)
+    {
+        var visiveis = 0;
+        foreach (var item in _todasTransacoesMes)
+        {
+            if (item.IsVisivel)
+            {
+                visiveis++;
+            }
+        }
+
+        TotalTransacoesMes = visiveis;
+        MensagemListaVazia = string.IsNullOrEmpty(termo)
+            ? "Nenhum lançamento encontrado neste mês."
+            : "Nenhum lançamento encontrado para a pesquisa neste mês.";
+        IsListaVazia = visiveis == 0;
     }
 
     [RelayCommand]
@@ -278,15 +405,21 @@ public partial class ExtratoViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public async Task MudarFiltroAsync(string tipo)
+    public void MudarFiltro(string tipo)
     {
+        if (FiltroTipo == tipo)
+        {
+            return;
+        }
+
+        CancelarDebouncePesquisa();
         FiltroTipo = tipo;
         IsFiltroTodos = tipo == "Todos";
         IsFiltroReceitas = tipo == "Receitas";
         IsFiltroDespesas = tipo == "Despesas";
         IsFiltroPendentes = tipo == "Pendentes";
         IsFiltroPagas = tipo == "Pagas";
-        await CarregarMesAsync();
+        AplicarFiltros();
     }
 
     [RelayCommand]
@@ -587,8 +720,11 @@ public partial class ExtratoViewModel : ObservableObject
     }
 }
 
-public class TransacaoItemViewModel
+public partial class TransacaoItemViewModel : ObservableObject
 {
+    [ObservableProperty]
+    public partial bool IsVisivel { get; set; } = true;
+
     public Guid Id { get; set; }
     public string Tipo { get; set; } = string.Empty;
     public string Descricao { get; set; } = string.Empty;
