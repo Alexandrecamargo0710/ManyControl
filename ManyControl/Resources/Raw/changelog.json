@@ -1,9 +1,23 @@
 [
   {
+    "Numero": "v1.0.27",
+    "DataLancamento": "23/12/2026",
+    "Titulo": "Pesquisa Instantânea no Extrato",
+    "IsAtual": true,
+    "Destaques": [
+      {
+        "Tipo": "Novidade",
+        "Titulo": "Pesquisa instantânea no Extrato",
+        "Descricao": "Agora você pode pesquisar lançamentos pela descrição em tempo real no Extrato, ignorando acentos e maiúsculas, combinado com os filtros rápidos.",
+        "Icone": "🔍"
+      }
+    ]
+  },
+  {
     "Numero": "v1.0.26",
     "DataLancamento": "14/10/2026",
     "Titulo": "Troca de Conta Dinâmica e Mais Fluidez",
-    "IsAtual": true,
+    "IsAtual": false,
     "Destaques": [
       {
         "Tipo": "Novidade",
