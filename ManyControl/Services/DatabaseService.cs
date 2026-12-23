@@ -6,6 +6,8 @@ namespace ManyControl.Services;
 
 public class DatabaseService
 {
+    private const int CurrentSchemaVersion = 1;
+
     private readonly IDbContextFactory<FinanceDbContext> _contextFactory;
 
     public DatabaseService(IDbContextFactory<FinanceDbContext> contextFactory)
@@ -31,38 +33,75 @@ public class DatabaseService
         {
             // Pragma opcional caso SQLite não suporte em certos ambientes
         }
-        await EnsureDeletedAtColumnsAsync(context);
-        await EnsureDespesaPagamentoColumnsAsync(context);
 
+        var userVersion = await GetUserVersionAsync(context);
+        if (userVersion < CurrentSchemaVersion)
+        {
+            await EnsureDeletedAtColumnsAsync(context);
+            await EnsureDespesaPagamentoColumnsAsync(context);
+
+            try
+            {
+                await context.Database.ExecuteSqlRawAsync(@"
+                    CREATE INDEX IF NOT EXISTS idx_despesas_data_deleted ON Despesas(Data, DeletedAt);
+                    CREATE INDEX IF NOT EXISTS idx_receitas_data_deleted ON Receitas(Data, DeletedAt);
+                ");
+            }
+            catch
+            {
+                // Índices opcionais se a tabela estiver sendo criada
+            }
+
+            await SeedDefaultCategoriesIfEmptyAsync(context);
+            await DeduplicateCategoriasAsync(context);
+            await TryExecuteAsync(context, $"PRAGMA user_version = {CurrentSchemaVersion};");
+        }
+        else
+        {
+            await SeedDefaultCategoriesIfEmptyAsync(context);
+        }
+    }
+
+    private static async Task<int> GetUserVersionAsync(FinanceDbContext context)
+    {
         try
         {
-            await context.Database.ExecuteSqlRawAsync(@"
-                CREATE INDEX IF NOT EXISTS idx_despesas_data_deleted ON Despesas(Data, DeletedAt);
-                CREATE INDEX IF NOT EXISTS idx_receitas_data_deleted ON Receitas(Data, DeletedAt);
-            ");
+            var conn = context.Database.GetDbConnection();
+            if (conn.State != System.Data.ConnectionState.Open)
+            {
+                await conn.OpenAsync();
+            }
+
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "PRAGMA user_version;";
+            var result = await cmd.ExecuteScalarAsync();
+            return result is null || result == DBNull.Value ? 0 : Convert.ToInt32(result);
         }
         catch
         {
-            // Índices opcionais se a tabela estiver sendo criada
+            return 0;
         }
+    }
 
-        if (!await context.Categorias.AnyAsync())
+    private static async Task SeedDefaultCategoriesIfEmptyAsync(FinanceDbContext context)
+    {
+        if (await context.Categorias.AnyAsync())
         {
-            context.Categorias.AddRange(
-                new Categoria { Id = Guid.Parse("10000000-0000-0000-0000-000000000001"), Nome = "Salário", Tipo = "Receita" },
-                new Categoria { Id = Guid.Parse("10000000-0000-0000-0000-000000000002"), Nome = "Freelance", Tipo = "Receita" },
-                new Categoria { Id = Guid.Parse("10000000-0000-0000-0000-000000000003"), Nome = "Investimentos", Tipo = "Receita" },
-                new Categoria { Id = Guid.Parse("20000000-0000-0000-0000-000000000001"), Nome = "Alimentação", Tipo = "Despesa" },
-                new Categoria { Id = Guid.Parse("20000000-0000-0000-0000-000000000002"), Nome = "Transporte", Tipo = "Despesa" },
-                new Categoria { Id = Guid.Parse("20000000-0000-0000-0000-000000000003"), Nome = "Moradia", Tipo = "Despesa" },
-                new Categoria { Id = Guid.Parse("20000000-0000-0000-0000-000000000004"), Nome = "Saúde", Tipo = "Despesa" },
-                new Categoria { Id = Guid.Parse("20000000-0000-0000-0000-000000000005"), Nome = "Assinaturas", Tipo = "Despesa" }
-            );
-
-            await context.SaveChangesAsync();
+            return;
         }
 
-        await DeduplicateCategoriasAsync(context);
+        context.Categorias.AddRange(
+            new Categoria { Id = Guid.Parse("10000000-0000-0000-0000-000000000001"), Nome = "Salário", Tipo = "Receita" },
+            new Categoria { Id = Guid.Parse("10000000-0000-0000-0000-000000000002"), Nome = "Freelance", Tipo = "Receita" },
+            new Categoria { Id = Guid.Parse("10000000-0000-0000-0000-000000000003"), Nome = "Investimentos", Tipo = "Receita" },
+            new Categoria { Id = Guid.Parse("20000000-0000-0000-0000-000000000001"), Nome = "Alimentação", Tipo = "Despesa" },
+            new Categoria { Id = Guid.Parse("20000000-0000-0000-0000-000000000002"), Nome = "Transporte", Tipo = "Despesa" },
+            new Categoria { Id = Guid.Parse("20000000-0000-0000-0000-000000000003"), Nome = "Moradia", Tipo = "Despesa" },
+            new Categoria { Id = Guid.Parse("20000000-0000-0000-0000-000000000004"), Nome = "Saúde", Tipo = "Despesa" },
+            new Categoria { Id = Guid.Parse("20000000-0000-0000-0000-000000000005"), Nome = "Assinaturas", Tipo = "Despesa" }
+        );
+
+        await context.SaveChangesAsync();
     }
 
     private static async Task DeduplicateCategoriasAsync(FinanceDbContext context)
@@ -73,7 +112,13 @@ public class DatabaseService
 
         var groups = activeCategorias
             .GroupBy(c => (c.Nome.Trim().ToLowerInvariant(), c.Tipo.Trim().ToLowerInvariant()))
-            .Where(g => g.Count() > 1);
+            .Where(g => g.Count() > 1)
+            .ToList();
+
+        if (groups.Count == 0)
+        {
+            return;
+        }
 
         foreach (var group in groups)
         {

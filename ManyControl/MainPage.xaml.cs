@@ -6,6 +6,8 @@ public partial class MainPage : ContentPage
 {
     private readonly MainViewModel _viewModel;
 
+    public MainViewModel ViewModel => _viewModel;
+
     public MainPage(MainViewModel viewModel)
     {
         InitializeComponent();

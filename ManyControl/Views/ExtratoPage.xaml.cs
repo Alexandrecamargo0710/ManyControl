@@ -6,6 +6,8 @@ public partial class ExtratoPage : ContentPage
 {
     private readonly ExtratoViewModel _viewModel;
 
+    public ExtratoViewModel ViewModel => _viewModel;
+
     public ExtratoPage(ExtratoViewModel viewModel)
     {
         InitializeComponent();

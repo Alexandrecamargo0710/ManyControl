@@ -48,6 +48,7 @@ public partial class ConfiguracoesViewModel : ObservableObject
     public partial bool IsDownloadingUpdate { get; set; }
 
     private readonly ChangelogService _changelogService;
+    private bool _isLoadingEmail;
 
     [ObservableProperty]
     public partial double UpdateProgress { get; set; }
@@ -87,7 +88,6 @@ public partial class ConfiguracoesViewModel : ObservableObject
         ThemeText = IsDarkTheme ? "Tema Escuro" : "Tema Claro";
 
         VersaoAtual = _changelogService.GetVersaoAtual();
-        HistoricoVersoes = _changelogService.GetHistorico();
     }
 
     public string ThemeToggleIcon => IsDarkTheme ? "☀️" : "🌙";
@@ -135,10 +135,36 @@ public partial class ConfiguracoesViewModel : ObservableObject
         SetTheme(IsDarkTheme ? "light" : "dark");
     }
 
+    public void SincronizarTema()
+    {
+        var isDark = Application.Current != null
+            ? Application.Current.UserAppTheme != AppTheme.Light
+            : Preferences.Get("app_theme", "Dark") != "Light";
+
+        if (IsDarkTheme != isDark || IsLightTheme == isDark)
+        {
+            IsDarkTheme = isDark;
+            IsLightTheme = !isDark;
+            ThemeText = isDark ? "Tema Escuro" : "Tema Claro";
+            OnPropertyChanged(nameof(ThemeToggleIcon));
+            OnPropertyChanged(nameof(ThemeToggleImage));
+            OnPropertyChanged(nameof(ThemeEscuroIcon));
+            OnPropertyChanged(nameof(ThemeClaroIcon));
+            OnPropertyChanged(nameof(ThemeEscuroBg));
+            OnPropertyChanged(nameof(ThemeEscuroText));
+            OnPropertyChanged(nameof(ThemeClaroBg));
+            OnPropertyChanged(nameof(ThemeClaroText));
+        }
+    }
+
     [RelayCommand]
     public void AbrirHistorico()
     {
-        HistoricoVersoes = _changelogService.GetHistorico();
+        if (HistoricoVersoes.Count == 0)
+        {
+            HistoricoVersoes = _changelogService.GetHistorico();
+        }
+
         IsHistoricoModalOpen = true;
     }
 
@@ -149,8 +175,9 @@ public partial class ConfiguracoesViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public async Task AtualizarStatusAsync()
+    public Task AtualizarStatusAsync()
     {
+        SincronizarTema();
         LastSyncText = _syncService.GetLastSyncText();
         LastSyncModeText = _syncService.GetLastSyncModeText();
         IsGoogleDriveConnected = _syncService.IsGoogleDriveConnected;
@@ -159,15 +186,40 @@ public partial class ConfiguracoesViewModel : ObservableObject
 
         if (IsGoogleDriveConnected)
         {
-            if (string.IsNullOrWhiteSpace(ConnectedEmail))
+            if (string.IsNullOrWhiteSpace(ConnectedEmail) && !_isLoadingEmail)
             {
-                var email = await _syncService.GetConnectedGoogleDriveEmailAsync();
-                ConnectedEmail = email ?? "Conta Google Vinculada";
+                _ = CarregarEmailGoogleEmSegundoPlanoAsync();
             }
         }
         else
         {
             ConnectedEmail = string.Empty;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private async Task CarregarEmailGoogleEmSegundoPlanoAsync()
+    {
+        _isLoadingEmail = true;
+        try
+        {
+            var email = await _syncService.GetConnectedGoogleDriveEmailAsync();
+            if (IsGoogleDriveConnected)
+            {
+                MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    ConnectedEmail = email ?? "Conta Google Vinculada";
+                });
+            }
+        }
+        catch
+        {
+            // Silencioso caso esteja offline ao abrir a aba
+        }
+        finally
+        {
+            _isLoadingEmail = false;
         }
     }
 
@@ -472,49 +524,5 @@ public partial class ConfiguracoesViewModel : ObservableObject
         {
             IsDownloadingUpdate = false;
         }
-    }
-
-    private static string FormatarNotasAtualizacao(string? rawNotes)
-    {
-        if (string.IsNullOrWhiteSpace(rawNotes))
-        {
-            return "• Melhorias de desempenho e correções gerais.";
-        }
-
-        var lines = rawNotes
-            .Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(l => l.Trim())
-            .Where(l => !string.IsNullOrWhiteSpace(l)
-                     && !l.StartsWith("## What's Changed", StringComparison.OrdinalIgnoreCase)
-                     && !l.StartsWith("**Full Changelog**", StringComparison.OrdinalIgnoreCase))
-            .ToList();
-
-        if (lines.Count == 0)
-        {
-            return "• Melhorias de desempenho e correções gerais.";
-        }
-
-        for (int i = 0; i < lines.Count; i++)
-        {
-            var line = lines[i];
-            if (line.StartsWith("* ") || line.StartsWith("- "))
-            {
-                line = "• " + line[2..];
-            }
-            else if (!line.StartsWith("• "))
-            {
-                line = "• " + line;
-            }
-
-            var inUrlIdx = line.IndexOf(" in https://", StringComparison.OrdinalIgnoreCase);
-            if (inUrlIdx > 0)
-            {
-                line = line[..inUrlIdx];
-            }
-
-            lines[i] = line;
-        }
-
-        return string.Join("\n", lines);
     }
 }

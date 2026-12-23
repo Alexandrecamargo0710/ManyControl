@@ -18,19 +18,6 @@ public partial class MainViewModel : ObservableObject
     private static bool _hasCheckedUpdateOnStartup = false;
     private static bool _hasAutoSyncedOnStartup = false;
 
-    // Métricas do Dashboard Geral
-    [ObservableProperty]
-    public partial decimal Saldo { get; set; }
-
-    [ObservableProperty]
-    public partial decimal TotalReceitas { get; set; }
-
-    [ObservableProperty]
-    public partial decimal TotalDespesas { get; set; }
-
-    [ObservableProperty]
-    public partial int TotalCategorias { get; set; }
-
     // Filtro e Métricas do Mês Selecionado
     [ObservableProperty]
     public partial DateTime DataReferencia { get; set; } = DateTime.Today;
@@ -169,6 +156,9 @@ public partial class MainViewModel : ObservableObject
     private Guid? _editingReceitaId;
     private Guid? _editingDespesaId;
     private EditMode _currentEditMode = EditMode.None;
+    private long _ultimaVersaoCarregada = -1;
+    private int _ultimoAnoCarregado;
+    private int _ultimoMesCarregado;
 
     public MainViewModel(FinanceService financeService, SyncService syncService, UpdateService updateService, IDialogService dialogService)
     {
@@ -195,23 +185,47 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(ThemeToggleImage));
     }
 
+    public void SincronizarTema()
+    {
+        var isDark = Application.Current != null
+            ? Application.Current.UserAppTheme != AppTheme.Light
+            : Preferences.Get("app_theme", "Dark") != "Light";
+
+        if (IsDarkTheme != isDark)
+        {
+            IsDarkTheme = isDark;
+            OnPropertyChanged(nameof(ThemeToggleIcon));
+            OnPropertyChanged(nameof(ThemeToggleImage));
+        }
+    }
+
     [RelayCommand]
     public async Task CarregarDadosAsync()
     {
+        SincronizarTema();
         AtualizarTextoMes();
+
+        LastSyncText = _syncService.GetLastSyncText();
+        LastSyncModeText = _syncService.GetLastSyncModeText();
 
         var ano = DataReferencia.Year;
         var mes = DataReferencia.Month;
+        var versaoAtual = _financeService.DataVersion;
+
+        if (_ultimaVersaoCarregada == versaoAtual &&
+            _ultimoAnoCarregado == ano &&
+            _ultimoMesCarregado == mes)
+        {
+            return;
+        }
 
         var receitasTask = _financeService.GetReceitasPorMesAsync(ano, mes);
         var despesasTask = _financeService.GetDespesasPorMesAsync(ano, mes);
-        
 
         await Task.WhenAll(receitasTask, despesasTask);
 
         var receitasDoMes = await receitasTask;
         var despesasDoMes = await despesasTask;
-        
 
         var totalReceitasRecebidas = receitasDoMes.Where(r => r.Recebida).Sum(r => r.Valor);
         TotalReceitasPendentes = receitasDoMes.Where(r => !r.Recebida).Sum(r => r.Valor);
@@ -223,8 +237,9 @@ public partial class MainViewModel : ObservableObject
         ReceitasRecentes = new ObservableCollection<Receita>(receitasDoMes.Take(6));
         DespesasRecentes = new ObservableCollection<Despesa>(despesasDoMes.Take(6));
 
-        LastSyncText = _syncService.GetLastSyncText();
-        LastSyncModeText = _syncService.GetLastSyncModeText();
+        _ultimaVersaoCarregada = versaoAtual;
+        _ultimoAnoCarregado = ano;
+        _ultimoMesCarregado = mes;
         SyncStatusText = "Tudo sincronizado";
 
         if (!_hasAutoSyncedOnStartup)

@@ -133,6 +133,9 @@ public partial class ExtratoViewModel : ObservableObject
     private List<TransacaoItemViewModel> _todasTransacoesMes = new();
     private CancellationTokenSource? _pesquisaDebounceCts;
     private string _ultimoTermoNormalizado = string.Empty;
+    private long _ultimaVersaoCarregada = -1;
+    private int _ultimoAnoCarregado;
+    private int _ultimoMesCarregado;
 
     [ObservableProperty]
     public partial bool IsDarkTheme { get; set; } = true;
@@ -160,18 +163,41 @@ public partial class ExtratoViewModel : ObservableObject
         OnPropertyChanged(nameof(ThemeToggleImage));
     }
 
+    public void SincronizarTema()
+    {
+        var isDark = Application.Current != null
+            ? Application.Current.UserAppTheme != AppTheme.Light
+            : Preferences.Get("app_theme", "Dark") != "Light";
+
+        if (IsDarkTheme != isDark)
+        {
+            IsDarkTheme = isDark;
+            OnPropertyChanged(nameof(ThemeToggleIcon));
+            OnPropertyChanged(nameof(ThemeToggleImage));
+        }
+    }
+
     [RelayCommand]
     public async Task CarregarMesAsync()
     {
+        SincronizarTema();
+        AtualizarTextoMes();
+
+        var ano = MesReferencia.Year;
+        var mes = MesReferencia.Month;
+        var versaoAtual = _financeService.DataVersion;
+
+        if (_ultimaVersaoCarregada == versaoAtual &&
+            _ultimoAnoCarregado == ano &&
+            _ultimoMesCarregado == mes)
+        {
+            return;
+        }
+
         CancelarDebouncePesquisa();
         IsCarregando = true;
         try
         {
-            AtualizarTextoMes();
-
-            var ano = MesReferencia.Year;
-            var mes = MesReferencia.Month;
-
             var receitasTask = _financeService.GetReceitasPorMesAsync(ano, mes);
             var despesasTask = _financeService.GetDespesasPorMesAsync(ano, mes);
             await Task.WhenAll(receitasTask, despesasTask);
@@ -261,10 +287,73 @@ public partial class ExtratoViewModel : ObservableObject
 
             Transacoes = new ObservableCollection<TransacaoItemViewModel>(_todasTransacoesMes);
             AtualizarContadoresEstadoLista(termo);
+            _ultimaVersaoCarregada = versaoAtual;
+            _ultimoAnoCarregado = ano;
+            _ultimoMesCarregado = mes;
         }
         finally
         {
             IsCarregando = false;
+        }
+    }
+
+    private void RecalcularResumoDoCache()
+    {
+        decimal totalReceitasRecebidas = 0m;
+        decimal totalReceitasPendentes = 0m;
+        decimal totalDespesas = 0m;
+        decimal totalDespesasPagas = 0m;
+        decimal totalDespesasPendentes = 0m;
+
+        foreach (var item in _todasTransacoesMes)
+        {
+            if (item.IsReceita)
+            {
+                if (item.Recebida)
+                {
+                    totalReceitasRecebidas += item.Valor;
+                }
+                else
+                {
+                    totalReceitasPendentes += item.Valor;
+                }
+            }
+            else if (item.IsDespesa)
+            {
+                totalDespesas += item.Valor;
+                if (item.Paga)
+                {
+                    totalDespesasPagas += item.Valor;
+                }
+                else
+                {
+                    totalDespesasPendentes += item.Valor;
+                }
+            }
+        }
+
+        TotalReceitasPendentesMes = totalReceitasPendentes;
+        TotalReceitasMes = totalReceitasRecebidas;
+        TotalDespesasMes = totalDespesas;
+        TotalDespesasPagasMes = totalDespesasPagas;
+        TotalDespesasPendentesMes = totalDespesasPendentes;
+        SaldoMes = TotalReceitasMes - TotalDespesasMes;
+
+        if (TotalReceitasMes > 0)
+        {
+            var perc = (double)(TotalDespesasMes / TotalReceitasMes);
+            ProporcaoDespesas = Math.Clamp(perc, 0.0, 1.0);
+            ProporcaoTexto = $"{perc:P0} das receitas comprometidas com despesas";
+        }
+        else if (TotalDespesasMes > 0)
+        {
+            ProporcaoDespesas = 1.0;
+            ProporcaoTexto = "Despesas realizadas sem receitas registradas";
+        }
+        else
+        {
+            ProporcaoDespesas = 0.0;
+            ProporcaoTexto = "Nenhuma movimentação registrada no mês";
         }
     }
 
@@ -441,7 +530,15 @@ public partial class ExtratoViewModel : ObservableObject
             if (confirmar)
             {
                 await _financeService.SetDespesaPagaAsync(item.Id, true);
-                await CarregarMesAsync();
+                item.Paga = true;
+                if (item.DespesaOriginal is not null)
+                {
+                    item.DespesaOriginal.Paga = true;
+                }
+
+                RecalcularResumoDoCache();
+                AplicarFiltros();
+                _ultimaVersaoCarregada = _financeService.DataVersion;
             }
         }
         else
@@ -455,7 +552,15 @@ public partial class ExtratoViewModel : ObservableObject
             if (confirmar)
             {
                 await _financeService.SetDespesaPagaAsync(item.Id, false);
-                await CarregarMesAsync();
+                item.Paga = false;
+                if (item.DespesaOriginal is not null)
+                {
+                    item.DespesaOriginal.Paga = false;
+                }
+
+                RecalcularResumoDoCache();
+                AplicarFiltros();
+                _ultimaVersaoCarregada = _financeService.DataVersion;
             }
         }
     }
@@ -468,8 +573,17 @@ public partial class ExtratoViewModel : ObservableObject
             return;
         }
 
-        await _financeService.MarcarReceitaComoRecebidaAsync(item.ReceitaOriginal.Id, !item.ReceitaOriginal.Recebida);
-        await CarregarMesAsync();
+        var novoStatus = !item.ReceitaOriginal.Recebida;
+        await _financeService.MarcarReceitaComoRecebidaAsync(item.ReceitaOriginal.Id, novoStatus);
+        item.ReceitaOriginal.Recebida = novoStatus;
+        item.Recebida = novoStatus;
+        item.ValorCor = novoStatus ? "#10B981" : "#FBBF24";
+        item.TipoBadge = novoStatus ? "✓ Recebida" : "⏳ A receber";
+        item.TipoBadgeCor = novoStatus ? "#064E3B" : "#78350F";
+
+        RecalcularResumoDoCache();
+        AplicarFiltros();
+        _ultimaVersaoCarregada = _financeService.DataVersion;
     }
 
     [RelayCommand]
@@ -733,18 +847,34 @@ public partial class TransacaoItemViewModel : ObservableObject
     public DateTime? Vencimento { get; set; }
     public bool HasVencimento => Vencimento.HasValue;
     public bool Recorrente { get; set; }
-    public bool Paga { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusPagamentoTexto))]
+    [NotifyPropertyChangedFor(nameof(StatusPagamentoCor))]
+    [NotifyPropertyChangedFor(nameof(StatusPagamentoFundo))]
+    [NotifyPropertyChangedFor(nameof(StatusPagamentoIcone))]
+    public partial bool Paga { get; set; }
+
     public bool IsDespesa => Tipo == "Despesa";
     public string StatusPagamentoTexto => Paga ? "PAGA" : "PENDENTE";
     public string StatusPagamentoCor => Paga ? "#34D399" : "#FBBF24";
     public string StatusPagamentoFundo => Paga ? "#064E3B" : "#451A03";
     public string StatusPagamentoIcone => Paga ? "✓" : "⏳";
-    public bool Recebida { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool Recebida { get; set; } = true;
+
     public bool IsReceita => Tipo == "Receita";
     public string ValorTexto { get; set; } = string.Empty;
-    public string ValorCor { get; set; } = "#FFFFFF";
-    public string TipoBadge { get; set; } = string.Empty;
-    public string TipoBadgeCor { get; set; } = "#374151";
+
+    [ObservableProperty]
+    public partial string ValorCor { get; set; } = "#FFFFFF";
+
+    [ObservableProperty]
+    public partial string TipoBadge { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string TipoBadgeCor { get; set; } = "#374151";
     public Receita? ReceitaOriginal { get; set; }
     public Despesa? DespesaOriginal { get; set; }
 }
