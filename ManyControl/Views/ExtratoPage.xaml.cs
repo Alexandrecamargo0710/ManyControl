@@ -10,6 +10,35 @@ public partial class ExtratoPage : ContentPage
     {
         InitializeComponent();
         BindingContext = _viewModel = viewModel;
+        ConfigurarEntradaPesquisaSemBorda();
+    }
+
+    private void ConfigurarEntradaPesquisaSemBorda()
+    {
+        SearchEntry.HandlerChanged += (_, _) =>
+        {
+#if WINDOWS
+            if (SearchEntry.Handler?.PlatformView is Microsoft.UI.Xaml.Controls.TextBox textBox)
+            {
+                var zero = new Microsoft.UI.Xaml.Thickness(0);
+                var transparent = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+                textBox.BorderThickness = zero;
+                textBox.Background = transparent;
+                textBox.Resources["TextControlBorderThemeThickness"] = zero;
+                textBox.Resources["TextControlBorderThemeThicknessPointerOver"] = zero;
+                textBox.Resources["TextControlBorderThemeThicknessFocused"] = zero;
+                textBox.Resources["TextControlBackground"] = transparent;
+                textBox.Resources["TextControlBackgroundPointerOver"] = transparent;
+                textBox.Resources["TextControlBackgroundFocused"] = transparent;
+            }
+#elif ANDROID
+            if (SearchEntry.Handler?.PlatformView is Android.Widget.EditText editText)
+            {
+                editText.Background = null;
+                editText.SetPadding(0, 0, 0, 0);
+            }
+#endif
+        };
     }
 
     protected override async void OnAppearing()

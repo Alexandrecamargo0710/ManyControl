@@ -193,6 +193,68 @@
                     </VerticalStackLayout>
                 </Border>
 
+                <!-- Barra de Pesquisa por Descrição -->
+                <Border Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#374151}"
+                        StrokeThickness="1"
+                        BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#111827}"
+                        Padding="14,4">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="12" />
+                    </Border.StrokeShape>
+                    <Border.Triggers>
+                        <DataTrigger TargetType="Border"
+                                     Binding="{Binding Source={x:Reference SearchEntry}, Path=IsFocused, x:DataType=Entry}"
+                                     Value="True">
+                            <Setter Property="Stroke" Value="{AppThemeBinding Light=#0284C7, Dark=#38BDF8}" />
+                        </DataTrigger>
+                    </Border.Triggers>
+
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" VerticalOptions="Center">
+                        <Path Grid.Column="0"
+                              Data="M11 4a7 7 0 1 0 4.95 11.95l4.3 4.3a1 1 0 0 0 1.42-1.42l-4.3-4.3A7 7 0 0 0 11 4zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10z"
+                              Fill="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}"
+                              Aspect="Uniform"
+                              WidthRequest="16"
+                              HeightRequest="16"
+                              VerticalOptions="Center" />
+
+                        <Entry x:Name="SearchEntry"
+                               Grid.Column="1"
+                               Text="{Binding TextoPesquisa}"
+                               Placeholder="Pesquisar por descrição..."
+                               TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
+                               PlaceholderColor="{AppThemeBinding Light=#94A3B8, Dark=#9CA3AF}"
+                               BackgroundColor="Transparent"
+                               FontSize="14"
+                               MinimumHeightRequest="38"
+                               HeightRequest="38"
+                               ClearButtonVisibility="Never"
+                               ReturnType="Search"
+                               VerticalOptions="Center" />
+
+                        <Border Grid.Column="2"
+                                WidthRequest="28"
+                                HeightRequest="28"
+                                StrokeThickness="0"
+                                BackgroundColor="{AppThemeBinding Light=#F1F5F9, Dark=#1F2937}"
+                                IsVisible="{Binding TemTextoPesquisa}"
+                                VerticalOptions="Center">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="8" />
+                            </Border.StrokeShape>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding LimparPesquisaCommand}" />
+                            </Border.GestureRecognizers>
+                            <Label Text="✕"
+                                   FontSize="12"
+                                   FontAttributes="Bold"
+                                   TextColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}"
+                                   HorizontalOptions="Center"
+                                   VerticalOptions="Center" />
+                        </Border>
+                    </Grid>
+                </Border>
+
                 <!-- Filtros Rápidos com Botões Proporcionais -->
                 <FlexLayout Wrap="Wrap" JustifyContent="SpaceBetween" AlignItems="Center">
                     <Button Text="Todos"
@@ -303,19 +365,22 @@
                         <Label Grid.Column="1" Text="{Binding TotalTransacoesMes, StringFormat='{0} lançamentos'}" FontSize="13" TextColor="#9CA3AF" VerticalOptions="Center" />
                     </Grid>
 
-                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding Transacoes}">
-                        <BindableLayout.EmptyView>
-                            <VerticalStackLayout Padding="30" Spacing="8" HorizontalOptions="Center">
-                                <Label Text="Nenhum lançamento encontrado neste mês."
-                                       FontSize="16"
-                                       TextColor="#9CA3AF"
-                                       HorizontalOptions="Center" />
-                            </VerticalStackLayout>
-                        </BindableLayout.EmptyView>
+                    <VerticalStackLayout IsVisible="{Binding IsListaVazia}"
+                                         Padding="30"
+                                         Spacing="8"
+                                         HorizontalOptions="Center">
+                        <Label Text="{Binding MensagemListaVazia}"
+                               FontSize="15"
+                               TextColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}"
+                               HorizontalTextAlignment="Center"
+                               HorizontalOptions="Center" />
+                    </VerticalStackLayout>
 
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding Transacoes}">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="vm:TransacaoItemViewModel">
                                 <Border Style="{StaticResource CardBorderStyle}"
+                                        IsVisible="{Binding IsVisivel}"
                                         Margin="0,0,0,8"
                                         Padding="14,12"
                                         BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1F2937}">
