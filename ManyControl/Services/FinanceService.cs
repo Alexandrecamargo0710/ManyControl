@@ -7,11 +7,16 @@ namespace ManyControl.Services;
 public class FinanceService
 {
     private readonly IDbContextFactory<FinanceDbContext> _contextFactory;
+    private long _dataVersion;
 
     public FinanceService(IDbContextFactory<FinanceDbContext> contextFactory)
     {
         _contextFactory = contextFactory;
     }
+
+    public long DataVersion => Interlocked.Read(ref _dataVersion);
+
+    private void NotificarAlteracaoDados() => Interlocked.Increment(ref _dataVersion);
 
     public async Task<List<Categoria>> GetCategoriasAsync()
     {
@@ -59,7 +64,6 @@ public class FinanceService
         return await context.Receitas
             .AsNoTracking()
             .Where(r => r.DeletedAt == null && r.Data >= inicio && r.Data < fim)
-            .Include(r => r.Categoria)
             .OrderByDescending(r => r.Data)
             .ThenByDescending(r => r.UpdatedAt)
             .ToListAsync();
@@ -74,7 +78,6 @@ public class FinanceService
         return await context.Despesas
             .AsNoTracking()
             .Where(d => d.DeletedAt == null && d.Data >= inicio && d.Data < fim)
-            .Include(d => d.Categoria)
             .OrderByDescending(d => d.Data)
             .ThenByDescending(d => d.UpdatedAt)
             .ToListAsync();
@@ -203,6 +206,7 @@ public class FinanceService
 
         context.Categorias.Add(categoria);
         await context.SaveChangesAsync();
+        NotificarAlteracaoDados();
         return categoria;
     }
 
@@ -223,6 +227,7 @@ public class FinanceService
         });
 
         await context.SaveChangesAsync();
+        NotificarAlteracaoDados();
     }
 
     public async Task UpdateReceitaAsync(Guid id, string descricao, decimal valor, DateTime data, Guid? categoriaId, bool recebida)
@@ -243,6 +248,7 @@ public class FinanceService
         receita.UpdatedAt = DateTime.UtcNow;
 
         await context.SaveChangesAsync();
+        NotificarAlteracaoDados();
     }
 
     public async Task MarcarReceitaComoRecebidaAsync(Guid id, bool recebida)
@@ -259,6 +265,7 @@ public class FinanceService
         receita.UpdatedAt = DateTime.UtcNow;
 
         await context.SaveChangesAsync();
+        NotificarAlteracaoDados();
     }
 
     public async Task DeleteReceitaAsync(Guid id)
@@ -274,6 +281,7 @@ public class FinanceService
         receita.DeletedAt = DateTime.UtcNow;
         receita.UpdatedAt = receita.DeletedAt.Value;
         await context.SaveChangesAsync();
+        NotificarAlteracaoDados();
     }
 
     public async Task AddDespesaAsync(string descricao, decimal valor, DateTime data, Guid? categoriaId, DateTime? vencimento, int repetirMeses = 1, bool paga = false)
@@ -305,6 +313,7 @@ public class FinanceService
         }
 
         await context.SaveChangesAsync();
+        NotificarAlteracaoDados();
     }
 
     public async Task<Despesa?> GetDespesaAsync(Guid id)
@@ -357,6 +366,7 @@ public class FinanceService
         }
 
         await context.SaveChangesAsync();
+        NotificarAlteracaoDados();
     }
 
     public async Task SetDespesaPagaAsync(Guid id, bool paga)
@@ -374,6 +384,7 @@ public class FinanceService
         despesa.UpdatedAt = DateTime.UtcNow;
 
         await context.SaveChangesAsync();
+        NotificarAlteracaoDados();
     }
 
     public async Task DeleteDespesaAsync(Guid id, bool excluirFuturas = false)
@@ -403,6 +414,7 @@ public class FinanceService
         }
 
         await context.SaveChangesAsync();
+        NotificarAlteracaoDados();
     }
 
     public async Task<SyncPackage> CreateSyncPackageAsync()
@@ -423,29 +435,47 @@ public class FinanceService
     {
         await using var context = await _contextFactory.CreateDbContextAsync();
         bool hasChanges = false;
+        bool hasCategoriaChanges = false;
+
+        var categoriasPorId = await context.Categorias.ToDictionaryAsync(x => x.Id);
+        var categoriasAtivasPorChave = new Dictionary<(string Nome, string Tipo), Categoria>();
+        foreach (var cat in categoriasPorId.Values)
+        {
+            if (cat.DeletedAt == null)
+            {
+                categoriasAtivasPorChave.TryAdd((cat.Nome.ToLowerInvariant(), cat.Tipo.ToLowerInvariant()), cat);
+            }
+        }
 
         foreach (var categoria in package.Categorias)
         {
             if (categoria.DeletedAt != null)
             {
-                var existingDeleted = await context.Categorias.FirstOrDefaultAsync(x => x.Id == categoria.Id);
-                if (existingDeleted != null && categoria.UpdatedAt > existingDeleted.UpdatedAt)
+                if (categoriasPorId.TryGetValue(categoria.Id, out var existingDeleted) &&
+                    categoria.UpdatedAt > existingDeleted.UpdatedAt)
                 {
                     existingDeleted.DeletedAt = categoria.DeletedAt;
                     existingDeleted.UpdatedAt = categoria.UpdatedAt;
                     hasChanges = true;
+                    hasCategoriaChanges = true;
                 }
                 continue;
             }
 
-            var existing = await context.Categorias.FirstOrDefaultAsync(x =>
-                x.Id == categoria.Id ||
-                (x.Nome.ToLower() == categoria.Nome.ToLower() && x.Tipo.ToLower() == categoria.Tipo.ToLower() && x.DeletedAt == null));
+            if (!categoriasPorId.TryGetValue(categoria.Id, out var existing))
+            {
+                categoriasAtivasPorChave.TryGetValue(
+                    (categoria.Nome.ToLowerInvariant(), categoria.Tipo.ToLowerInvariant()),
+                    out existing);
+            }
 
             if (existing is null)
             {
                 context.Categorias.Add(categoria);
+                categoriasPorId[categoria.Id] = categoria;
+                categoriasAtivasPorChave.TryAdd((categoria.Nome.ToLowerInvariant(), categoria.Tipo.ToLowerInvariant()), categoria);
                 hasChanges = true;
+                hasCategoriaChanges = true;
                 continue;
             }
 
@@ -467,18 +497,26 @@ public class FinanceService
                 existing.Tipo = categoria.Tipo;
                 existing.UpdatedAt = categoria.UpdatedAt;
                 hasChanges = true;
+                hasCategoriaChanges = true;
             }
         }
 
-        await context.SaveChangesAsync();
+        if (hasCategoriaChanges)
+        {
+            await context.SaveChangesAsync();
+        }
+
+        var receitasPorId = await context.Receitas.ToDictionaryAsync(x => x.Id);
+        bool hasLancamentoChanges = false;
 
         foreach (var receita in package.Receitas)
         {
-            var existing = await context.Receitas.FirstOrDefaultAsync(x => x.Id == receita.Id);
-            if (existing is null)
+            if (!receitasPorId.TryGetValue(receita.Id, out var existing))
             {
                 context.Receitas.Add(receita);
+                receitasPorId[receita.Id] = receita;
                 hasChanges = true;
+                hasLancamentoChanges = true;
                 continue;
             }
 
@@ -486,16 +524,20 @@ public class FinanceService
             {
                 context.Entry(existing).CurrentValues.SetValues(receita);
                 hasChanges = true;
+                hasLancamentoChanges = true;
             }
         }
 
+        var despesasPorId = await context.Despesas.ToDictionaryAsync(x => x.Id);
+
         foreach (var despesa in package.Despesas)
         {
-            var existing = await context.Despesas.FirstOrDefaultAsync(x => x.Id == despesa.Id);
-            if (existing is null)
+            if (!despesasPorId.TryGetValue(despesa.Id, out var existing))
             {
                 context.Despesas.Add(despesa);
+                despesasPorId[despesa.Id] = despesa;
                 hasChanges = true;
+                hasLancamentoChanges = true;
                 continue;
             }
 
@@ -503,10 +545,20 @@ public class FinanceService
             {
                 context.Entry(existing).CurrentValues.SetValues(despesa);
                 hasChanges = true;
+                hasLancamentoChanges = true;
             }
         }
 
-        await context.SaveChangesAsync();
+        if (hasLancamentoChanges)
+        {
+            await context.SaveChangesAsync();
+        }
+
+        if (hasChanges)
+        {
+            NotificarAlteracaoDados();
+        }
+
         return hasChanges;
     }
 
@@ -549,6 +601,7 @@ public class FinanceService
         if (changes)
         {
             await context.SaveChangesAsync();
+            NotificarAlteracaoDados();
         }
     }
 
@@ -570,5 +623,6 @@ public class FinanceService
         );
 
         await context.SaveChangesAsync();
+        NotificarAlteracaoDados();
     }
 }

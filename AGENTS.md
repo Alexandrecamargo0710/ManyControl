@@ -49,9 +49,9 @@ Nenhum código novo deve ser desenvolvido diretamente em `main` ou `develop`. An
 - **Tags Exclusivas na `main`:** Nunca crie tags de versão (`v*`) na `develop` ou em branches temporárias. A `develop` pode acumular várias alterações e features antes de um lançamento oficial.
 - **Revisão Obrigatória Antes de Publicar (`develop` → `main`):** Quando o usuário pedir para mergear na `main` e publicar uma nova versão no GitHub Actions (`.github/workflows/release.yml`), **PARE antes de versionar, mergear ou criar tag** e apresente ao usuário para aprovação:
   1. **A tag/versão sugerida** (`vX.Y.Z`), calculada a partir da versão atual (`ManyControl/ManyControl.csproj` e última tag na `main`) e do conjunto de commits acumulados desde a última release;
-  2. **Uma sugestão pronta de checklist das notas da atualização** (`Titulo` + lista de `Destaques` classificados em `Novidade`, `Melhoria` ou `Ajuste`) para inclusão em `ManyControl/Services/ChangelogService.cs` (exibido na aba **Sincronia** do app).
+  2. **Uma sugestão pronta de checklist das notas da atualização** (`Titulo` + lista de `Destaques` classificados em `Novidade`, `Melhoria` ou `Ajuste`) para inclusão em `ManyControl/Resources/Raw/changelog.json` (exibido na aba **Sincronia** do app).
 - **Execução Pós-Aprovação:** Somente após o usuário aprovar a versão e as notas:
   1. Atualizar `<ApplicationDisplayVersion>` e `<ApplicationVersion>` em `ManyControl/ManyControl.csproj`;
   2. Atualizar `#define MyAppVersion` em `installer.iss`;
-  3. Adicionar a nova entrada em `ManyControl/Services/ChangelogService.cs` marcando a versão nova como `IsAtual = true` (e a anterior como `IsAtual = false`);
+  3. Adicionar a nova entrada no topo de `ManyControl/Resources/Raw/changelog.json` marcando a versão nova como `"IsAtual": true` (e a anterior como `"IsAtual": false`);
   4. Fazer o merge na `main` (e manter `develop` sincronizada), criar a tag `vX.Y.Z` exclusivamente na `main` e executar `git push` (branch + tag) quando autorizado.

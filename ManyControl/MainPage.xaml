@@ -1,9 +1,11 @@
 ﻿<?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:local="clr-namespace:ManyControl"
              xmlns:vm="clr-namespace:ManyControl.ViewModels"
              xmlns:models="clr-namespace:ManyControl.Models"
              x:Class="ManyControl.MainPage"
+             x:Name="MainPageRoot"
              x:DataType="vm:MainViewModel"
              Shell.NavBarIsVisible="False"
              BackgroundColor="{AppThemeBinding Light=#f8fafc, Dark=#0b0f19}"
@@ -266,7 +268,7 @@
                                                         <RoundRectangle CornerRadius="6" />
                                                     </Border.StrokeShape>
                                                     <Border.GestureRecognizers>
-                                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=AlternarStatusPagamentoCommand}"
+                                                        <TapGestureRecognizer Command="{Binding Source={x:Reference MainPageRoot}, Path=ViewModel.AlternarStatusPagamentoCommand, x:DataType=local:MainPage}"
                                                                               CommandParameter="{Binding .}" />
                                                     </Border.GestureRecognizers>
                                                     <Label FontSize="10" FontAttributes="Bold" VerticalOptions="Center">
@@ -294,11 +296,11 @@
                                                 <HorizontalStackLayout Grid.Column="1" Spacing="6" VerticalOptions="Center">
                                                     <Button Text="Editar" HeightRequest="30" Padding="12,0" FontSize="11" CornerRadius="6"
                                                             BackgroundColor="#0284C7" TextColor="White"
-                                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=EditarDespesaCommand}"
+                                                            Command="{Binding Source={x:Reference MainPageRoot}, Path=ViewModel.EditarDespesaCommand, x:DataType=local:MainPage}"
                                                             CommandParameter="{Binding .}" />
                                                     <Button Text="Excluir" HeightRequest="30" Padding="12,0" FontSize="11" CornerRadius="6"
                                                             BackgroundColor="#DC2626" TextColor="White"
-                                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ExcluirDespesaCommand}"
+                                                            Command="{Binding Source={x:Reference MainPageRoot}, Path=ViewModel.ExcluirDespesaCommand, x:DataType=local:MainPage}"
                                                             CommandParameter="{Binding .}" />
                                                 </HorizontalStackLayout>
                                             </Grid>
@@ -348,15 +350,15 @@
                                                     <Button Text="Alternar" HeightRequest="30" Padding="10,0" FontSize="11" CornerRadius="6"
                                                             BackgroundColor="{AppThemeBinding Light=#F1F5F9, Dark=#374151}"
                                                             TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
-                                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=AlternarRecebimentoReceitaCommand}"
+                                                            Command="{Binding Source={x:Reference MainPageRoot}, Path=ViewModel.AlternarRecebimentoReceitaCommand, x:DataType=local:MainPage}"
                                                             CommandParameter="{Binding .}" />
                                                     <Button Text="Editar" HeightRequest="30" Padding="12,0" FontSize="11" CornerRadius="6"
                                                             BackgroundColor="#0284C7" TextColor="White"
-                                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=EditarReceitaCommand}"
+                                                            Command="{Binding Source={x:Reference MainPageRoot}, Path=ViewModel.EditarReceitaCommand, x:DataType=local:MainPage}"
                                                             CommandParameter="{Binding .}" />
                                                     <Button Text="Excluir" HeightRequest="30" Padding="12,0" FontSize="11" CornerRadius="6"
                                                             BackgroundColor="#DC2626" TextColor="White"
-                                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MainViewModel}}, Path=ExcluirReceitaCommand}"
+                                                            Command="{Binding Source={x:Reference MainPageRoot}, Path=ViewModel.ExcluirReceitaCommand, x:DataType=local:MainPage}"
                                                             CommandParameter="{Binding .}" />
                                                 </HorizontalStackLayout>
                                             </Grid>
