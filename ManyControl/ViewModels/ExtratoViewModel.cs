@@ -128,9 +128,23 @@ public partial class ExtratoViewModel : ObservableObject
     [ObservableProperty]
     public partial decimal TotalReceitasPendentesMes { get; set; }
 
+    private sealed record ExtratoMesCache(
+        decimal TotalReceitasMes,
+        decimal TotalReceitasPendentesMes,
+        decimal TotalDespesasMes,
+        decimal TotalDespesasPagasMes,
+        decimal TotalDespesasPendentesMes,
+        decimal SaldoMes,
+        double ProporcaoDespesas,
+        string ProporcaoTexto,
+        List<TransacaoItemViewModel> TodosItens);
+
     private Guid? _editingId;
     private string _editingTipo = string.Empty;
     private List<TransacaoItemViewModel> _todasTransacoesMes = new();
+    private readonly Dictionary<(int Ano, int Mes), ExtratoMesCache> _cacheMeses = new();
+    private long _versaoCacheMeses = -1;
+    private CancellationTokenSource? _carregarMesCts;
     private CancellationTokenSource? _pesquisaDebounceCts;
     private string _ultimoTermoNormalizado = string.Empty;
     private long _ultimaVersaoCarregada = -1;
@@ -195,6 +209,24 @@ public partial class ExtratoViewModel : ObservableObject
         }
 
         CancelarDebouncePesquisa();
+        _carregarMesCts?.Cancel();
+        _carregarMesCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _carregarMesCts = cts;
+        var token = cts.Token;
+
+        if (_versaoCacheMeses != versaoAtual)
+        {
+            _cacheMeses.Clear();
+            _versaoCacheMeses = versaoAtual;
+        }
+
+        if (_cacheMeses.TryGetValue((ano, mes), out var cached))
+        {
+            AplicarCacheMes(cached, versaoAtual, ano, mes);
+            return;
+        }
+
         IsCarregando = true;
         try
         {
@@ -202,42 +234,45 @@ public partial class ExtratoViewModel : ObservableObject
             var despesasTask = _financeService.GetDespesasPorMesAsync(ano, mes);
             await Task.WhenAll(receitasTask, despesasTask);
 
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+
             var receitas = await receitasTask;
             var despesas = await despesasTask;
 
             var totalReceitasRecebidas = receitas.Where(r => r.Recebida).Sum(r => r.Valor);
-            TotalReceitasPendentesMes = receitas.Where(r => !r.Recebida).Sum(r => r.Valor);
-            TotalReceitasMes = totalReceitasRecebidas;
-            TotalDespesasMes = despesas.Sum(d => d.Valor);
-            TotalDespesasPagasMes = despesas.Where(d => d.Paga).Sum(d => d.Valor);
-            TotalDespesasPendentesMes = despesas.Where(d => !d.Paga).Sum(d => d.Valor);
-            SaldoMes = TotalReceitasMes - TotalDespesasMes;
+            var totalReceitasPendentes = receitas.Where(r => !r.Recebida).Sum(r => r.Valor);
+            var totalDespesas = despesas.Sum(d => d.Valor);
+            var totalDespesasPagas = despesas.Where(d => d.Paga).Sum(d => d.Valor);
+            var totalDespesasPendentes = despesas.Where(d => !d.Paga).Sum(d => d.Valor);
+            var saldoMes = totalReceitasRecebidas - totalDespesas;
 
-            if (TotalReceitasMes > 0)
+            double proporcaoDespesas;
+            string proporcaoTexto;
+            if (totalReceitasRecebidas > 0)
             {
-                var perc = (double)(TotalDespesasMes / TotalReceitasMes);
-                ProporcaoDespesas = Math.Clamp(perc, 0.0, 1.0);
-                ProporcaoTexto = $"{perc:P0} das receitas comprometidas com despesas";
+                var perc = (double)(totalDespesas / totalReceitasRecebidas);
+                proporcaoDespesas = Math.Clamp(perc, 0.0, 1.0);
+                proporcaoTexto = $"{perc:P0} das receitas comprometidas com despesas";
             }
-            else if (TotalDespesasMes > 0)
+            else if (totalDespesas > 0)
             {
-                ProporcaoDespesas = 1.0;
-                ProporcaoTexto = "Despesas realizadas sem receitas registradas";
+                proporcaoDespesas = 1.0;
+                proporcaoTexto = "Despesas realizadas sem receitas registradas";
             }
             else
             {
-                ProporcaoDespesas = 0.0;
-                ProporcaoTexto = "Nenhuma movimentação registrada no mês";
+                proporcaoDespesas = 0.0;
+                proporcaoTexto = "Nenhuma movimentação registrada no mês";
             }
-
-            var termo = TextoPesquisa?.Trim() ?? string.Empty;
-            _ultimoTermoNormalizado = termo;
 
             var todosItens = new List<TransacaoItemViewModel>(receitas.Count + despesas.Count);
 
             foreach (var r in receitas)
             {
-                var item = new TransacaoItemViewModel
+                todosItens.Add(new TransacaoItemViewModel
                 {
                     Id = r.Id,
                     Tipo = "Receita",
@@ -253,14 +288,12 @@ public partial class ExtratoViewModel : ObservableObject
                     TipoBadge = r.Recebida ? "✓ Recebida" : "⏳ A receber",
                     TipoBadgeCor = r.Recebida ? "#064E3B" : "#78350F",
                     ReceitaOriginal = r
-                };
-                item.IsVisivel = EstaVisivelNoFiltro(item, FiltroTipo, termo);
-                todosItens.Add(item);
+                });
             }
 
             foreach (var d in despesas)
             {
-                var item = new TransacaoItemViewModel
+                todosItens.Add(new TransacaoItemViewModel
                 {
                     Id = d.Id,
                     Tipo = "Despesa",
@@ -275,26 +308,54 @@ public partial class ExtratoViewModel : ObservableObject
                     TipoBadge = d.Recorrente ? "Recorrente" : "Despesa",
                     TipoBadgeCor = d.Recorrente ? "#4C1D95" : "#7F1D1D",
                     DespesaOriginal = d
-                };
-                item.IsVisivel = EstaVisivelNoFiltro(item, FiltroTipo, termo);
-                todosItens.Add(item);
+                });
             }
 
-            _todasTransacoesMes = todosItens
+            var ordenados = todosItens
                 .OrderByDescending(x => x.Data)
                 .ThenByDescending(x => x.Descricao)
                 .ToList();
 
-            Transacoes = new ObservableCollection<TransacaoItemViewModel>(_todasTransacoesMes);
-            AtualizarContadoresEstadoLista(termo);
-            _ultimaVersaoCarregada = versaoAtual;
-            _ultimoAnoCarregado = ano;
-            _ultimoMesCarregado = mes;
+            var mesCache = new ExtratoMesCache(
+                totalReceitasRecebidas,
+                totalReceitasPendentes,
+                totalDespesas,
+                totalDespesasPagas,
+                totalDespesasPendentes,
+                saldoMes,
+                proporcaoDespesas,
+                proporcaoTexto,
+                ordenados);
+
+            _cacheMeses[(ano, mes)] = mesCache;
+            AplicarCacheMes(mesCache, versaoAtual, ano, mes);
         }
         finally
         {
-            IsCarregando = false;
+            if (!token.IsCancellationRequested)
+            {
+                IsCarregando = false;
+            }
         }
+    }
+
+    private void AplicarCacheMes(ExtratoMesCache cache, long versaoAtual, int ano, int mes)
+    {
+        TotalReceitasMes = cache.TotalReceitasMes;
+        TotalReceitasPendentesMes = cache.TotalReceitasPendentesMes;
+        TotalDespesasMes = cache.TotalDespesasMes;
+        TotalDespesasPagasMes = cache.TotalDespesasPagasMes;
+        TotalDespesasPendentesMes = cache.TotalDespesasPendentesMes;
+        SaldoMes = cache.SaldoMes;
+        ProporcaoDespesas = cache.ProporcaoDespesas;
+        ProporcaoTexto = cache.ProporcaoTexto;
+
+        _todasTransacoesMes = cache.TodosItens;
+        _ultimaVersaoCarregada = versaoAtual;
+        _ultimoAnoCarregado = ano;
+        _ultimoMesCarregado = mes;
+
+        AplicarFiltros();
     }
 
     private void RecalcularResumoDoCache()
@@ -446,30 +507,60 @@ public partial class ExtratoViewModel : ObservableObject
         var termo = TextoPesquisa?.Trim() ?? string.Empty;
         _ultimoTermoNormalizado = termo;
 
+        var filtrados = new List<TransacaoItemViewModel>(_todasTransacoesMes.Count);
         foreach (var item in _todasTransacoesMes)
         {
-            item.IsVisivel = EstaVisivelNoFiltro(item, FiltroTipo, termo);
-        }
-
-        AtualizarContadoresEstadoLista(termo);
-    }
-
-    private void AtualizarContadoresEstadoLista(string termo)
-    {
-        var visiveis = 0;
-        foreach (var item in _todasTransacoesMes)
-        {
-            if (item.IsVisivel)
+            if (EstaVisivelNoFiltro(item, FiltroTipo, termo))
             {
-                visiveis++;
+                filtrados.Add(item);
             }
         }
 
-        TotalTransacoesMes = visiveis;
+        SincronizarTransacoesInPlace(filtrados);
+        TotalTransacoesMes = filtrados.Count;
         MensagemListaVazia = string.IsNullOrEmpty(termo)
             ? "Nenhum lançamento encontrado neste mês."
             : "Nenhum lançamento encontrado para a pesquisa neste mês.";
-        IsListaVazia = visiveis == 0;
+        IsListaVazia = filtrados.Count == 0;
+    }
+
+    private void SincronizarTransacoesInPlace(List<TransacaoItemViewModel> desejados)
+    {
+        var desejadosSet = new HashSet<TransacaoItemViewModel>(desejados);
+
+        for (int i = Transacoes.Count - 1; i >= 0; i--)
+        {
+            if (!desejadosSet.Contains(Transacoes[i]))
+            {
+                Transacoes.RemoveAt(i);
+            }
+        }
+
+        for (int i = 0; i < desejados.Count; i++)
+        {
+            var item = desejados[i];
+            if (i < Transacoes.Count)
+            {
+                if (ReferenceEquals(Transacoes[i], item))
+                {
+                    continue;
+                }
+
+                var existingIndex = Transacoes.IndexOf(item);
+                if (existingIndex >= 0)
+                {
+                    Transacoes.Move(existingIndex, i);
+                }
+                else
+                {
+                    Transacoes.Insert(i, item);
+                }
+            }
+            else
+            {
+                Transacoes.Add(item);
+            }
+        }
     }
 
     [RelayCommand]
@@ -537,8 +628,11 @@ public partial class ExtratoViewModel : ObservableObject
                 }
 
                 RecalcularResumoDoCache();
-                AplicarFiltros();
-                _ultimaVersaoCarregada = _financeService.DataVersion;
+                AtualizarCacheMesAtual();
+                if (FiltroTipo is "Pendentes" or "Pagas")
+                {
+                    AplicarFiltros();
+                }
             }
         }
         else
@@ -559,8 +653,11 @@ public partial class ExtratoViewModel : ObservableObject
                 }
 
                 RecalcularResumoDoCache();
-                AplicarFiltros();
-                _ultimaVersaoCarregada = _financeService.DataVersion;
+                AtualizarCacheMesAtual();
+                if (FiltroTipo is "Pendentes" or "Pagas")
+                {
+                    AplicarFiltros();
+                }
             }
         }
     }
@@ -582,8 +679,25 @@ public partial class ExtratoViewModel : ObservableObject
         item.TipoBadgeCor = novoStatus ? "#064E3B" : "#78350F";
 
         RecalcularResumoDoCache();
-        AplicarFiltros();
-        _ultimaVersaoCarregada = _financeService.DataVersion;
+        AtualizarCacheMesAtual();
+    }
+
+    private void AtualizarCacheMesAtual()
+    {
+        var novaVersao = _financeService.DataVersion;
+        _ultimaVersaoCarregada = novaVersao;
+        _versaoCacheMeses = novaVersao;
+        _cacheMeses.Clear();
+        _cacheMeses[(MesReferencia.Year, MesReferencia.Month)] = new ExtratoMesCache(
+            TotalReceitasMes,
+            TotalReceitasPendentesMes,
+            TotalDespesasMes,
+            TotalDespesasPagasMes,
+            TotalDespesasPendentesMes,
+            SaldoMes,
+            ProporcaoDespesas,
+            ProporcaoTexto,
+            _todasTransacoesMes);
     }
 
     [RelayCommand]

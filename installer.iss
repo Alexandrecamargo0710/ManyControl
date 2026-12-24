@@ -1,6 +1,6 @@
 ; Script de instalador Inno Setup para ManyControl
 #define MyAppName "ManyControl"
-#define MyAppVersion "1.0.27"
+#define MyAppVersion "1.0.28"
 #define MyAppPublisher "ManyControl"
 #define MyAppExeName "ManyControl.exe"
 #define MySourceDir "ManyControl\bin\Release\net10.0-windows10.0.19041.0\win-x64\publish"
@@ -16,7 +16,7 @@ DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
 OutputDir=dist
 OutputBaseFilename=ManyControl_Setup
-SetupIconFile={#MySourceDir}\appicon.ico
+SetupIconFile=ManyControl\appicon.ico
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern

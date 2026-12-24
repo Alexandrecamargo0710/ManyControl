@@ -55,3 +55,11 @@ Nenhum código novo deve ser desenvolvido diretamente em `main` ou `develop`. An
   2. Atualizar `#define MyAppVersion` em `installer.iss`;
   3. Adicionar a nova entrada no topo de `ManyControl/Resources/Raw/changelog.json` marcando a versão nova como `"IsAtual": true` (e a anterior como `"IsAtual": false`);
   4. Fazer o merge na `main` (e manter `develop` sincronizada), criar a tag `vX.Y.Z` exclusivamente na `main` e executar `git push` (branch + tag) quando autorizado.
+
+## 6. Proibição de Mudanças Visuais ou Comportamentais Sem Autorização Prévia
+
+- **Nunca altere posição, layout ou comportamento por conta própria:** Mesmo ao corrigir um bug ou otimizar desempenho, **NUNCA** mova elementos de lugar na interface, não altere a hierarquia visual (ex.: tornar fixo algo que rolava com a tela) e não mude o comportamento esperado do aplicativo sem autorização explícita prévia do usuário.
+- **Protocolo Obrigatório Antes de Editar:** Se uma solução exigir ou puder causar qualquer mudança visual, de posição ou de comportamento:
+  1. **PARE antes de editar o código.**
+  2. Explique de forma objetiva **o que muda** e **o porquê** de cada alteração proposta.
+  3. Pergunte explicitamente ao usuário se ele autoriza aquela mudança e **aguarde a confirmação** antes de tocar nos arquivos.

@@ -153,9 +153,22 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsEditReceitaRecebidaVisible { get; set; }
 
+    private sealed record MainMesCache(
+        decimal TotalReceitasPendentes,
+        decimal ReceitasMes,
+        decimal DespesasMes,
+        decimal BalancoMes,
+        decimal DespesasPagasMes,
+        decimal DespesasPendentesMes,
+        List<Receita> ReceitasRecentes,
+        List<Despesa> DespesasRecentes);
+
     private Guid? _editingReceitaId;
     private Guid? _editingDespesaId;
     private EditMode _currentEditMode = EditMode.None;
+    private readonly Dictionary<(int Ano, int Mes), MainMesCache> _cacheMeses = new();
+    private long _versaoCacheMeses = -1;
+    private CancellationTokenSource? _carregarDadosCts;
     private long _ultimaVersaoCarregada = -1;
     private int _ultimoAnoCarregado;
     private int _ultimoMesCarregado;
@@ -219,28 +232,56 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
+        _carregarDadosCts?.Cancel();
+        _carregarDadosCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _carregarDadosCts = cts;
+        var token = cts.Token;
+
+        if (_versaoCacheMeses != versaoAtual)
+        {
+            _cacheMeses.Clear();
+            _versaoCacheMeses = versaoAtual;
+        }
+
+        if (_cacheMeses.TryGetValue((ano, mes), out var cached))
+        {
+            AplicarCacheMes(cached, versaoAtual, ano, mes);
+            return;
+        }
+
         var receitasTask = _financeService.GetReceitasPorMesAsync(ano, mes);
         var despesasTask = _financeService.GetDespesasPorMesAsync(ano, mes);
 
         await Task.WhenAll(receitasTask, despesasTask);
 
+        if (token.IsCancellationRequested)
+        {
+            return;
+        }
+
         var receitasDoMes = await receitasTask;
         var despesasDoMes = await despesasTask;
 
         var totalReceitasRecebidas = receitasDoMes.Where(r => r.Recebida).Sum(r => r.Valor);
-        TotalReceitasPendentes = receitasDoMes.Where(r => !r.Recebida).Sum(r => r.Valor);
-        ReceitasMes = totalReceitasRecebidas;
-        DespesasMes = despesasDoMes.Sum(d => d.Valor);
-        BalancoMes = ReceitasMes - DespesasMes;
-        DespesasPagasMes = despesasDoMes.Where(d => d.Paga).Sum(d => d.Valor);
-        DespesasPendentesMes = despesasDoMes.Where(d => !d.Paga).Sum(d => d.Valor);
-        ReceitasRecentes = new ObservableCollection<Receita>(receitasDoMes.Take(6));
-        DespesasRecentes = new ObservableCollection<Despesa>(despesasDoMes.Take(6));
+        var totalReceitasPendentes = receitasDoMes.Where(r => !r.Recebida).Sum(r => r.Valor);
+        var despesasMes = despesasDoMes.Sum(d => d.Valor);
+        var balancoMes = totalReceitasRecebidas - despesasMes;
+        var despesasPagasMes = despesasDoMes.Where(d => d.Paga).Sum(d => d.Valor);
+        var despesasPendentesMes = despesasDoMes.Where(d => !d.Paga).Sum(d => d.Valor);
 
-        _ultimaVersaoCarregada = versaoAtual;
-        _ultimoAnoCarregado = ano;
-        _ultimoMesCarregado = mes;
-        SyncStatusText = "Tudo sincronizado";
+        var mesCache = new MainMesCache(
+            totalReceitasPendentes,
+            totalReceitasRecebidas,
+            despesasMes,
+            balancoMes,
+            despesasPagasMes,
+            despesasPendentesMes,
+            receitasDoMes.Take(6).ToList(),
+            despesasDoMes.Take(6).ToList());
+
+        _cacheMeses[(ano, mes)] = mesCache;
+        AplicarCacheMes(mesCache, versaoAtual, ano, mes);
 
         if (!_hasAutoSyncedOnStartup)
         {
@@ -253,6 +294,23 @@ public partial class MainViewModel : ObservableObject
             _hasCheckedUpdateOnStartup = true;
             _ = Task.Run(VerificarAtualizacaoInicialAsync);
         }
+    }
+
+    private void AplicarCacheMes(MainMesCache cache, long versaoAtual, int ano, int mes)
+    {
+        TotalReceitasPendentes = cache.TotalReceitasPendentes;
+        ReceitasMes = cache.ReceitasMes;
+        DespesasMes = cache.DespesasMes;
+        BalancoMes = cache.BalancoMes;
+        DespesasPagasMes = cache.DespesasPagasMes;
+        DespesasPendentesMes = cache.DespesasPendentesMes;
+        ReceitasRecentes = new ObservableCollection<Receita>(cache.ReceitasRecentes);
+        DespesasRecentes = new ObservableCollection<Despesa>(cache.DespesasRecentes);
+
+        _ultimaVersaoCarregada = versaoAtual;
+        _ultimoAnoCarregado = ano;
+        _ultimoMesCarregado = mes;
+        SyncStatusText = "Tudo sincronizado";
     }
 
     [RelayCommand]

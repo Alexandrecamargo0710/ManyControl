@@ -25,8 +25,11 @@
     </ContentPage.Resources>
 
     <Grid>
-        <ScrollView>
-            <VerticalStackLayout Padding="20" Spacing="16">
+        <CollectionView ItemsSource="{Binding Transacoes}"
+                        SelectionMode="None"
+                        VerticalScrollBarVisibility="Default">
+            <CollectionView.Header>
+                <VerticalStackLayout Padding="20,20,20,8" Spacing="16">
 
                 <!-- Cabeçalho Extrato com Alternador de Tema -->
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14" Margin="0,4,0,2">
@@ -360,7 +363,7 @@
                     </Button>
                 </FlexLayout>
 
-                <!-- Lista Completa de Transações do Mês -->
+                <!-- Cabeçalho da Lista de Transações do Mês -->
                 <VerticalStackLayout Spacing="8">
                     <Grid ColumnDefinitions="*,Auto" Margin="4,0">
                         <Label Text="Movimentações" FontSize="18" FontAttributes="Bold" VerticalOptions="Center" />
@@ -377,15 +380,17 @@
                                HorizontalTextAlignment="Center"
                                HorizontalOptions="Center" />
                     </VerticalStackLayout>
+                </VerticalStackLayout>
 
-                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding Transacoes}">
-                        <BindableLayout.ItemTemplate>
-                            <DataTemplate x:DataType="vm:TransacaoItemViewModel">
-                                <Border Style="{StaticResource CardBorderStyle}"
-                                        IsVisible="{Binding IsVisivel}"
-                                        Margin="0,0,0,8"
-                                        Padding="14,12"
-                                        BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1F2937}">
+                </VerticalStackLayout>
+            </CollectionView.Header>
+
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="vm:TransacaoItemViewModel">
+                    <Border Style="{StaticResource CardBorderStyle}"
+                            Margin="20,0,20,8"
+                            Padding="14,12"
+                            BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1F2937}">
                                     <VerticalStackLayout Spacing="8">
                                         <!-- Linha 1: Badges + Descrição e Valor em destaque -->
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" VerticalOptions="Center">
@@ -489,12 +494,12 @@
                                     </VerticalStackLayout>
                                 </Border>
                             </DataTemplate>
-                        </BindableLayout.ItemTemplate>
-                    </VerticalStackLayout>
-                </VerticalStackLayout>
+            </CollectionView.ItemTemplate>
 
-            </VerticalStackLayout>
-        </ScrollView>
+            <CollectionView.Footer>
+                <BoxView HeightRequest="16" Color="Transparent" />
+            </CollectionView.Footer>
+        </CollectionView>
 
         <!-- Modal de Edição -->
         <Grid IsVisible="{Binding IsEditModalVisible}" BackgroundColor="#AA000000" Padding="24" ZIndex="10">

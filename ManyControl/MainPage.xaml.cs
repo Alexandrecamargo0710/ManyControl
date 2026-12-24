@@ -14,9 +14,14 @@ public partial class MainPage : ContentPage
         BindingContext = _viewModel = viewModel;
     }
 
-    protected override async void OnAppearing()
+    protected override void OnAppearing()
     {
         base.OnAppearing();
-        await _viewModel.CarregarDadosCommand.ExecuteAsync(null);
+        _viewModel.SincronizarTema();
+        Dispatcher.Dispatch(async () =>
+        {
+            await Task.Yield();
+            await _viewModel.CarregarDadosCommand.ExecuteAsync(null);
+        });
     }
 }

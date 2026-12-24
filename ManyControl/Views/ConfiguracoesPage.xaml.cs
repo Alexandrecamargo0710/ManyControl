@@ -12,9 +12,14 @@ public partial class ConfiguracoesPage : ContentPage
         BindingContext = _viewModel = viewModel;
     }
 
-    protected override async void OnAppearing()
+    protected override void OnAppearing()
     {
         base.OnAppearing();
-        await _viewModel.AtualizarStatusCommand.ExecuteAsync(null);
+        _viewModel.SincronizarTema();
+        Dispatcher.Dispatch(async () =>
+        {
+            await Task.Yield();
+            await _viewModel.AtualizarStatusCommand.ExecuteAsync(null);
+        });
     }
 }
