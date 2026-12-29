@@ -6,6 +6,7 @@ context: |
   Keep OpenSpec structural headings and SHALL/MUST keywords in English.
   Preserve JSON schema compatibility of SyncPackage (Categorias, Receitas, Despesas, DeletedAt, UpdatedAt, GrupoId) with ManyControl Web.
   Preserve #if DEBUG test environment isolation (manycontrol-teste.db, manycontrol-teste.json, ManyControl-Teste, google-drive-token-teste).
+  Prioritize high performance and UI fluidity (Windows and Android) in every proposal, design, and implementation: use indexed SQLite queries, avoid N+1 queries and unnecessary .Include()/JOINs, prefer .AsNoTracking() on read-only queries, gate schema migrations with PRAGMA user_version, keep FinanceService DataVersion tab caching consistent, avoid blocking the UI thread, prefer incremental in-memory UI updates, use Compiled Bindings (x:DataType) with x:Reference instead of RelativeSource AncestorType, and lazy-load hidden modals/heavy views.
   Never commit, tag, or push releases to GitHub without explicit user authorization.
   Never include sensitive or potentially sensitive data (API keys, OAuth Client IDs/Secrets, tokens, personal emails, local user-specific paths, or real personal financial records) in any OpenSpec artifact.
 
