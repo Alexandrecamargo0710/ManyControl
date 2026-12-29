@@ -63,3 +63,20 @@ Nenhum código novo deve ser desenvolvido diretamente em `main` ou `develop`. An
   1. **PARE antes de editar o código.**
   2. Explique de forma objetiva **o que muda** e **o porquê** de cada alteração proposta.
   3. Pergunte explicitamente ao usuário se ele autoriza aquela mudança e **aguarde a confirmação** antes de tocar nos arquivos.
+
+## 7. Performance e Fluidez como Prioridade Obrigatória
+
+Em **toda** feature, correção ou refatoração no ManyControl, a IA deve priorizar desempenho, baixo uso de memória/CPU, abertura rápida, troca instantânea entre abas e zero travamentos na UI (Windows e Android):
+
+- **SQLite e EF Core:**
+  - Consulte sempre por intervalos indexados (ex.: `Data >= inicio && Data < fim` aproveitando índices compostos como `(Data, DeletedAt)`), evitando carregar tabelas inteiras em memória quando um filtro SQL resolve.
+  - Nunca introduza consultas `N+1` em loops, sincronização ou importação — carregue em lote (`ToDictionaryAsync`/dicionários) quando houver operações repetidas.
+  - Não use `.Include(...)` ou `JOIN` desnecessários quando a tela não exibe a entidade relacionada, e prefira `.AsNoTracking()` em consultas somente leitura.
+  - Toda evolução de esquema em `DatabaseService` deve incrementar `PRAGMA user_version` para evitar rodar `ALTER TABLE` ou verificações redundantes a cada abertura do app.
+- **Cache entre Abas (`DataVersion`):**
+  - Preserve o controle por `DataVersion` em `FinanceService`: toda operação de escrita/mutação deve chamar `NotificarAlteracaoDados()`, e as telas devem pular recargas no SQLite e reconstrução de coleções quando não houve mudança relevante.
+- **UI (MAUI / XAML) e Thread Principal:**
+  - Nunca bloqueie a UI thread com rede, I/O de disco ou consultas pesadas; tarefas secundárias (sync, leitura de conta, checagem de update) devem rodar em segundo plano sem travar `OnAppearing`.
+  - Prefira atualizações incrementais em memória ao alterar o status de um item, evitando reconstruir toda a lista de cards quando desnecessário.
+  - Use *Compiled Bindings* (`x:DataType`) e `x:Reference` dentro de `DataTemplate` (evitando `RelativeSource AncestorType`) e aplique *lazy load* em modais ou conteúdos pesados que iniciam ocultos.
+- **Revisão Obrigatória:** Ao propor designs e ao concluir implementações, avalie explicitamente o impacto em performance (consultas SQLite, alocações em loops/digitação e reconstruções de UI) e evite qualquer regressão de fluidez.
