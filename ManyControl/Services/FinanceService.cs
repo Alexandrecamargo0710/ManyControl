@@ -210,6 +210,117 @@ public class FinanceService
         return categoria;
     }
 
+    public async Task<CategoriaOperationResult> AddCategoriaAsync(string nome, string tipo)
+    {
+        var nomeLimpo = nome?.Trim() ?? string.Empty;
+        var tipoLimpo = tipo?.Trim() ?? string.Empty;
+
+        if (string.IsNullOrWhiteSpace(nomeLimpo))
+        {
+            return new CategoriaOperationResult(false, "Informe o nome da categoria.");
+        }
+
+        if (!string.Equals(tipoLimpo, "Receita", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(tipoLimpo, "Despesa", StringComparison.OrdinalIgnoreCase))
+        {
+            return new CategoriaOperationResult(false, "Tipo de categoria inválido.");
+        }
+
+        var tipoNormalizado = string.Equals(tipoLimpo, "Receita", StringComparison.OrdinalIgnoreCase)
+            ? "Receita"
+            : "Despesa";
+
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        var ativas = await context.Categorias
+            .AsNoTracking()
+            .Where(c => c.DeletedAt == null)
+            .ToListAsync();
+
+        var duplicada = ativas.Any(c =>
+            string.Equals(c.Nome.Trim(), nomeLimpo, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(c.Tipo.Trim(), tipoNormalizado, StringComparison.OrdinalIgnoreCase));
+
+        if (duplicada)
+        {
+            return new CategoriaOperationResult(false, $"Já existe uma categoria de {tipoNormalizado.ToLowerInvariant()} chamada '{nomeLimpo}'.");
+        }
+
+        var nowUtc = DateTime.UtcNow;
+        var categoria = new Categoria
+        {
+            Id = Guid.NewGuid(),
+            Nome = nomeLimpo,
+            Tipo = tipoNormalizado,
+            CreatedAt = nowUtc,
+            UpdatedAt = nowUtc
+        };
+
+        context.Categorias.Add(categoria);
+        await context.SaveChangesAsync();
+        NotificarAlteracaoDados();
+        return new CategoriaOperationResult(true, null, categoria);
+    }
+
+    public async Task<CategoriaOperationResult> RenameCategoriaAsync(Guid id, string novoNome)
+    {
+        var nomeLimpo = novoNome?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(nomeLimpo))
+        {
+            return new CategoriaOperationResult(false, "Informe o novo nome da categoria.");
+        }
+
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        var categoria = await context.Categorias.FirstOrDefaultAsync(c => c.Id == id && c.DeletedAt == null);
+        if (categoria is null)
+        {
+            return new CategoriaOperationResult(false, "Categoria não encontrada.");
+        }
+
+        if (string.Equals(categoria.Nome.Trim(), nomeLimpo, StringComparison.Ordinal))
+        {
+            return new CategoriaOperationResult(true, null, categoria);
+        }
+
+        var ativas = await context.Categorias
+            .AsNoTracking()
+            .Where(c => c.DeletedAt == null && c.Id != id)
+            .ToListAsync();
+
+        var duplicada = ativas.Any(c =>
+            string.Equals(c.Nome.Trim(), nomeLimpo, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(c.Tipo.Trim(), categoria.Tipo.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        if (duplicada)
+        {
+            return new CategoriaOperationResult(false, $"Já existe uma categoria de {categoria.Tipo.ToLowerInvariant()} chamada '{nomeLimpo}'.");
+        }
+
+        categoria.Nome = nomeLimpo;
+        categoria.UpdatedAt = DateTime.UtcNow;
+
+        await context.SaveChangesAsync();
+        NotificarAlteracaoDados();
+        return new CategoriaOperationResult(true, null, categoria);
+    }
+
+    public async Task<CategoriaOperationResult> DeleteCategoriaAsync(Guid id)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        var categoria = await context.Categorias.FirstOrDefaultAsync(c => c.Id == id && c.DeletedAt == null);
+        if (categoria is null)
+        {
+            return new CategoriaOperationResult(false, "Categoria não encontrada.");
+        }
+
+        var nowUtc = DateTime.UtcNow;
+        categoria.DeletedAt = nowUtc;
+        categoria.UpdatedAt = nowUtc;
+
+        await context.SaveChangesAsync();
+        NotificarAlteracaoDados();
+        return new CategoriaOperationResult(true, null, categoria);
+    }
+
     public async Task AddReceitaAsync(string descricao, decimal valor, DateTime data, Guid? categoriaId, bool recebida = true, int repetirMeses = 1)
     {
         await using var context = await _contextFactory.CreateDbContextAsync();
@@ -675,3 +786,5 @@ public class FinanceService
         NotificarAlteracaoDados();
     }
 }
+
+public record CategoriaOperationResult(bool Success, string? ErrorMessage, Categoria? Categoria = null);

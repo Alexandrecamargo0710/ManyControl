@@ -87,6 +87,24 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] public partial ObservableCollection<Receita> ReceitasRecentes { get; set; } = new();
     [ObservableProperty] public partial ObservableCollection<Despesa> DespesasRecentes { get; set; } = new();
 
+    // Categorias (carregadas em memória por DataVersion)
+    [ObservableProperty] public partial ObservableCollection<CategoriaOption> CategoriasReceita { get; set; } = new([CategoriaOption.SemCategoria]);
+    [ObservableProperty] public partial ObservableCollection<CategoriaOption> CategoriasDespesa { get; set; } = new([CategoriaOption.SemCategoria]);
+
+    [ObservableProperty]
+    public partial CategoriaOption? ReceitaCategoriaSelecionada { get; set; } = CategoriaOption.SemCategoria;
+
+    [ObservableProperty]
+    public partial CategoriaOption? DespesaCategoriaSelecionada { get; set; } = CategoriaOption.SemCategoria;
+
+    [ObservableProperty] public partial ObservableCollection<CategoriaOption> EditCategoriasDisponiveis { get; set; } = new([CategoriaOption.SemCategoria]);
+
+    [ObservableProperty]
+    public partial CategoriaOption? EditCategoriaSelecionada { get; set; } = CategoriaOption.SemCategoria;
+
+    [ObservableProperty]
+    public partial bool IsCategoriasModalVisible { get; set; }
+
     // Formulário Nova Receita
     [ObservableProperty]
     public partial string ReceitaDescricao { get; set; } = string.Empty;
@@ -190,6 +208,8 @@ public partial class MainViewModel : ObservableObject
     private EditMode _currentEditMode = EditMode.None;
     private readonly Dictionary<(int Ano, int Mes), MainMesCache> _cacheMeses = new();
     private long _versaoCacheMeses = -1;
+    private long _versaoCategoriasCarregadas = -1;
+    private CategoriasModalViewModel? _categoriasModalViewModel;
     private DateTime _ultimaDataReferenciaHoje = DateTime.Today;
     private CancellationTokenSource? _carregarDadosCts;
     private long _ultimaVersaoCarregada = -1;
@@ -283,12 +303,27 @@ public partial class MainViewModel : ObservableObject
 
         var receitasTask = _financeService.GetReceitasPorMesAsync(ano, mes);
         var despesasTask = _financeService.GetDespesasPorMesAsync(ano, mes);
+        Task<List<Categoria>>? categoriasTask = _versaoCategoriasCarregadas != versaoAtual
+            ? _financeService.GetCategoriasAsync()
+            : null;
 
-        await Task.WhenAll(receitasTask, despesasTask);
+        if (categoriasTask is not null)
+        {
+            await Task.WhenAll(receitasTask, despesasTask, categoriasTask);
+        }
+        else
+        {
+            await Task.WhenAll(receitasTask, despesasTask);
+        }
 
         if (token.IsCancellationRequested)
         {
             return;
+        }
+
+        if (categoriasTask is not null)
+        {
+            AtualizarOpcoesCategorias(await categoriasTask, versaoAtual);
         }
 
         var receitasDoMes = await receitasTask;
@@ -519,7 +554,7 @@ public partial class MainViewModel : ObservableObject
             ReceitaDescricao.Trim(),
             valor,
             ReceitaData,
-            null,
+            ReceitaCategoriaSelecionada?.Id,
             ReceitaRecebida,
             repetir);
 
@@ -554,7 +589,7 @@ public partial class MainViewModel : ObservableObject
             DespesaDescricao.Trim(),
             valor,
             DespesaData,
-            null,
+            DespesaCategoriaSelecionada?.Id,
             DespesaVencimento,
             repetir,
             DespesaPaga);
@@ -679,7 +714,7 @@ public partial class MainViewModel : ObservableObject
         }
 
         _editingReceitaId = receita.Id;
-        OpenEditModal(EditMode.Receita, receita.Descricao, receita.Valor, receita.Data, false, false, null, receita.Recebida);
+        OpenEditModal(EditMode.Receita, receita.Descricao, receita.Valor, receita.Data, false, false, null, receita.Recebida, receita.CategoriaId);
     }
 
     [RelayCommand]
@@ -724,7 +759,7 @@ public partial class MainViewModel : ObservableObject
         }
 
         _editingDespesaId = despesa.Id;
-        OpenEditModal(EditMode.Despesa, despesa.Descricao, despesa.Valor, despesa.Data, despesa.Recorrente, despesa.Paga, despesa.Vencimento);
+        OpenEditModal(EditMode.Despesa, despesa.Descricao, despesa.Valor, despesa.Data, despesa.Recorrente, despesa.Paga, despesa.Vencimento, true, despesa.CategoriaId);
     }
 
     [RelayCommand]
@@ -793,7 +828,7 @@ public partial class MainViewModel : ObservableObject
                 EditDescricao.Trim(),
                 valor,
                 EditData,
-                null,
+                EditCategoriaSelecionada?.Id,
                 EditReceitaRecebida,
                 atualizarFuturas);
         }
@@ -815,7 +850,7 @@ public partial class MainViewModel : ObservableObject
                 EditDescricao.Trim(),
                 valor,
                 EditData,
-                null,
+                EditCategoriaSelecionada?.Id,
                 EditVencimento,
                 atualizarFuturas,
                 EditPaga);
@@ -845,12 +880,64 @@ public partial class MainViewModel : ObservableObject
         EditPaga = false;
         EditVencimento = DateTime.Today;
         EditReceitaRecebida = true;
+        EditCategoriaSelecionada = CategoriaOption.SemCategoria;
         IsEditRecorrenteVisible = false;
         IsEditPagaVisible = false;
         IsEditReceitaRecebidaVisible = false;
     }
 
-    private void OpenEditModal(EditMode mode, string descricao, decimal valor, DateTime data, bool recorrente, bool paga, DateTime? vencimento, bool recebida = true)
+    public CategoriasModalViewModel GetOrCreateCategoriasModalViewModel()
+    {
+        if (_categoriasModalViewModel is null)
+        {
+            _categoriasModalViewModel = new CategoriasModalViewModel(_financeService, _dialogService);
+            _categoriasModalViewModel.CategoriasAlteradas += async () => await CarregarDadosAsync();
+            _categoriasModalViewModel.FecharSolicitado += () => IsCategoriasModalVisible = false;
+        }
+
+        return _categoriasModalViewModel;
+    }
+
+    [RelayCommand]
+    public async Task AbrirGerenciarCategoriasAsync(string? tipo)
+    {
+        var modalVm = GetOrCreateCategoriasModalViewModel();
+        await modalVm.CarregarAsync(string.IsNullOrWhiteSpace(tipo) ? "Despesa" : tipo);
+        IsCategoriasModalVisible = true;
+    }
+
+    private void AtualizarOpcoesCategorias(List<Categoria> categoriasAtivas, long versaoAtual)
+    {
+        var receitaSelecionadaId = ReceitaCategoriaSelecionada?.Id;
+        var despesaSelecionadaId = DespesaCategoriaSelecionada?.Id;
+
+        var opcoesReceita = new List<CategoriaOption> { CategoriaOption.SemCategoria };
+        var opcoesDespesa = new List<CategoriaOption> { CategoriaOption.SemCategoria };
+
+        foreach (var cat in categoriasAtivas)
+        {
+            if (string.Equals(cat.Tipo, "Receita", StringComparison.OrdinalIgnoreCase))
+            {
+                opcoesReceita.Add(new CategoriaOption(cat.Id, cat.Nome));
+            }
+            else if (string.Equals(cat.Tipo, "Despesa", StringComparison.OrdinalIgnoreCase))
+            {
+                opcoesDespesa.Add(new CategoriaOption(cat.Id, cat.Nome));
+            }
+        }
+
+        CategoriasReceita = new ObservableCollection<CategoriaOption>(opcoesReceita);
+        CategoriasDespesa = new ObservableCollection<CategoriaOption>(opcoesDespesa);
+
+        ReceitaCategoriaSelecionada = opcoesReceita.FirstOrDefault(c => c.Id == receitaSelecionadaId)
+            ?? opcoesReceita[0];
+        DespesaCategoriaSelecionada = opcoesDespesa.FirstOrDefault(c => c.Id == despesaSelecionadaId)
+            ?? opcoesDespesa[0];
+
+        _versaoCategoriasCarregadas = versaoAtual;
+    }
+
+    private void OpenEditModal(EditMode mode, string descricao, decimal valor, DateTime data, bool recorrente, bool paga, DateTime? vencimento, bool recebida = true, Guid? categoriaId = null)
     {
         _currentEditMode = mode;
         IsEditModalVisible = true;
@@ -863,6 +950,7 @@ public partial class MainViewModel : ObservableObject
             IsEditPagaVisible = false;
             IsEditReceitaRecebidaVisible = true;
             EditReceitaRecebida = recebida;
+            EditCategoriasDisponiveis = new ObservableCollection<CategoriaOption>(CategoriasReceita);
         }
         else
         {
@@ -872,7 +960,12 @@ public partial class MainViewModel : ObservableObject
             IsEditPagaVisible = true;
             IsEditReceitaRecebidaVisible = false;
             EditReceitaRecebida = true;
+            EditCategoriasDisponiveis = new ObservableCollection<CategoriaOption>(CategoriasDespesa);
         }
+
+        EditCategoriaSelecionada = EditCategoriasDisponiveis.FirstOrDefault(c => c.Id == categoriaId)
+            ?? EditCategoriasDisponiveis.FirstOrDefault()
+            ?? CategoriaOption.SemCategoria;
 
         EditDescricao = descricao;
         EditValor = valor.ToString("N2", PtBr);
@@ -887,6 +980,7 @@ public partial class MainViewModel : ObservableObject
         ReceitaDescricao = string.Empty;
         ReceitaValor = string.Empty;
         ReceitaData = DateTime.Today;
+        ReceitaCategoriaSelecionada = CategoriasReceita.FirstOrDefault() ?? CategoriaOption.SemCategoria;
         ReceitaRecebida = true;
         ReceitaRecorrente = false;
         ReceitaRepetirMeses = 2;
@@ -898,6 +992,7 @@ public partial class MainViewModel : ObservableObject
         DespesaValor = string.Empty;
         DespesaData = DateTime.Today;
         DespesaVencimento = DateTime.Today;
+        DespesaCategoriaSelecionada = CategoriasDespesa.FirstOrDefault() ?? CategoriaOption.SemCategoria;
         DespesaRecorrente = false;
         DespesaPaga = false;
     }

@@ -230,6 +230,26 @@
                         <Label Text="Adicionar receita" TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" FontSize="20" FontAttributes="Bold" />
                         <Entry Text="{Binding ReceitaDescricao}" Placeholder="Descrição" TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" PlaceholderColor="{AppThemeBinding Light=#94A3B8, Dark=#9CA3AF}" BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
                         <Entry Text="{Binding ReceitaValor}" Placeholder="Valor" Keyboard="Numeric" TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" PlaceholderColor="{AppThemeBinding Light=#94A3B8, Dark=#9CA3AF}" BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <Picker Grid.Column="0"
+                                    Title="Categoria (opcional)"
+                                    ItemsSource="{Binding CategoriasReceita}"
+                                    SelectedItem="{Binding ReceitaCategoriaSelecionada}"
+                                    TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
+                                    TitleColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}"
+                                    BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
+                            <Button Grid.Column="1"
+                                    Text="Gerenciar"
+                                    HeightRequest="40"
+                                    Padding="12,0"
+                                    FontSize="12"
+                                    CornerRadius="8"
+                                    BackgroundColor="{AppThemeBinding Light=#F1F5F9, Dark=#374151}"
+                                    TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
+                                    VerticalOptions="Center"
+                                    Command="{Binding AbrirGerenciarCategoriasCommand}"
+                                    CommandParameter="Receita" />
+                        </Grid>
                         <DatePicker Date="{Binding ReceitaData}" TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
                         <VerticalStackLayout Spacing="4">
                             <Grid ColumnDefinitions="48,Auto" ColumnSpacing="4" HorizontalOptions="Start" VerticalOptions="Center">
@@ -262,6 +282,26 @@
                         <Label Text="Adicionar despesa" TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" FontSize="20" FontAttributes="Bold" />
                         <Entry Text="{Binding DespesaDescricao}" Placeholder="Descrição" TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" PlaceholderColor="{AppThemeBinding Light=#94A3B8, Dark=#9CA3AF}" BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
                         <Entry Text="{Binding DespesaValor}" Placeholder="Valor" Keyboard="Numeric" TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" PlaceholderColor="{AppThemeBinding Light=#94A3B8, Dark=#9CA3AF}" BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <Picker Grid.Column="0"
+                                    Title="Categoria (opcional)"
+                                    ItemsSource="{Binding CategoriasDespesa}"
+                                    SelectedItem="{Binding DespesaCategoriaSelecionada}"
+                                    TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
+                                    TitleColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}"
+                                    BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
+                            <Button Grid.Column="1"
+                                    Text="Gerenciar"
+                                    HeightRequest="40"
+                                    Padding="12,0"
+                                    FontSize="12"
+                                    CornerRadius="8"
+                                    BackgroundColor="{AppThemeBinding Light=#F1F5F9, Dark=#374151}"
+                                    TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
+                                    VerticalOptions="Center"
+                                    Command="{Binding AbrirGerenciarCategoriasCommand}"
+                                    CommandParameter="Despesa" />
+                        </Grid>
                         <DatePicker Date="{Binding DespesaData}" TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
                         <DatePicker Date="{Binding DespesaVencimento}" TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
                         <VerticalStackLayout Spacing="4">
@@ -440,6 +480,12 @@
 
                     <Entry Text="{Binding EditDescricao}" Placeholder="Descrição" />
                     <Entry Text="{Binding EditValor}" Placeholder="Valor" Keyboard="Numeric" />
+                    <Picker Title="Categoria (opcional)"
+                            ItemsSource="{Binding EditCategoriasDisponiveis}"
+                            SelectedItem="{Binding EditCategoriaSelecionada}"
+                            TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
+                            TitleColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}"
+                            BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
                     <DatePicker Date="{Binding EditData}" />
 
                     <VerticalStackLayout IsVisible="{Binding IsEditReceitaRecebidaVisible}" Spacing="4">
@@ -466,6 +512,11 @@
                 </VerticalStackLayout>
             </Border>
         </Grid>
+
+        <!-- Host Lazy-Load do Modal de Gerenciar Categorias -->
+        <ContentView x:Name="CategoriasModalHost"
+                     IsVisible="{Binding IsCategoriasModalVisible}"
+                     ZIndex="20" />
 
         <!-- Overlay Bloqueante de Atualização em Tela Cheia -->
         <Grid IsVisible="{Binding IsDownloadingUpdate}"
