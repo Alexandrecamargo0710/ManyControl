@@ -342,6 +342,26 @@
                         </Button.Triggers>
                     </Button>
 
+                    <Button Text="Atrasadas"
+                            HeightRequest="36"
+                            Padding="12,0"
+                            FontSize="12"
+                            Margin="0,0,4,6"
+                            CornerRadius="8"
+                            Command="{Binding MudarFiltroCommand}"
+                            CommandParameter="Atrasadas">
+                        <Button.Triggers>
+                            <DataTrigger TargetType="Button" Binding="{Binding IsFiltroAtrasadas}" Value="True">
+                                <Setter Property="BackgroundColor" Value="#B91C1C" />
+                                <Setter Property="TextColor" Value="White" />
+                            </DataTrigger>
+                            <DataTrigger TargetType="Button" Binding="{Binding IsFiltroAtrasadas}" Value="False">
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#F1F5F9, Dark=#374151}" />
+                                <Setter Property="TextColor" Value="{AppThemeBinding Light=#475569, Dark=#D1D5DB}" />
+                            </DataTrigger>
+                        </Button.Triggers>
+                    </Button>
+
                     <Button Text="Pagas"
                             HeightRequest="36"
                             Padding="12,0"
@@ -458,6 +478,20 @@
                                                        FontSize="12"
                                                        TextColor="#FBBF24"
                                                        IsVisible="{Binding HasVencimento}" />
+                                                <Border StrokeThickness="0"
+                                                        Padding="6,2"
+                                                        BackgroundColor="{Binding AlertaVencimentoFundo}"
+                                                        IsVisible="{Binding HasAlertaVencimento}"
+                                                        VerticalOptions="Center">
+                                                    <Border.StrokeShape>
+                                                        <RoundRectangle CornerRadius="6" />
+                                                    </Border.StrokeShape>
+                                                    <Label Text="{Binding AlertaVencimentoTexto}"
+                                                           TextColor="{Binding AlertaVencimentoCor}"
+                                                           FontSize="10"
+                                                           FontAttributes="Bold"
+                                                           VerticalOptions="Center" />
+                                                </Border>
                                             </HorizontalStackLayout>
 
                                             <HorizontalStackLayout Grid.Column="1" Spacing="6" VerticalOptions="Center">

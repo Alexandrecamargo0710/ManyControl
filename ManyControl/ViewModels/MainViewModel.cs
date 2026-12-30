@@ -49,6 +49,18 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     public partial decimal DespesasPendentesMes { get; set; }
 
+    [ObservableProperty]
+    public partial bool HasAlertaVencimentos { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasDespesasAtrasadas { get; set; }
+
+    [ObservableProperty]
+    public partial string AlertaVencimentosTitulo { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string AlertaVencimentosDetalhe { get; set; } = string.Empty;
+
     // Sincronização
     [ObservableProperty]
     public partial string LastSyncText { get; set; } = "Nunca sincronizado";
@@ -87,6 +99,12 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool ReceitaRecebida { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool ReceitaRecorrente { get; set; }
+
+    [ObservableProperty]
+    public partial int ReceitaRepetirMeses { get; set; } = 2;
 
     [ObservableProperty]
     public partial decimal TotalReceitasPendentes { get; set; }
@@ -160,6 +178,10 @@ public partial class MainViewModel : ObservableObject
         decimal BalancoMes,
         decimal DespesasPagasMes,
         decimal DespesasPendentesMes,
+        bool HasAlertaVencimentos,
+        bool HasDespesasAtrasadas,
+        string AlertaVencimentosTitulo,
+        string AlertaVencimentosDetalhe,
         List<Receita> ReceitasRecentes,
         List<Despesa> DespesasRecentes);
 
@@ -168,6 +190,7 @@ public partial class MainViewModel : ObservableObject
     private EditMode _currentEditMode = EditMode.None;
     private readonly Dictionary<(int Ano, int Mes), MainMesCache> _cacheMeses = new();
     private long _versaoCacheMeses = -1;
+    private DateTime _ultimaDataReferenciaHoje = DateTime.Today;
     private CancellationTokenSource? _carregarDadosCts;
     private long _ultimaVersaoCarregada = -1;
     private int _ultimoAnoCarregado;
@@ -224,6 +247,14 @@ public partial class MainViewModel : ObservableObject
         var ano = DataReferencia.Year;
         var mes = DataReferencia.Month;
         var versaoAtual = _financeService.DataVersion;
+        var hoje = DateTime.Today;
+
+        if (_ultimaDataReferenciaHoje != hoje)
+        {
+            _ultimaDataReferenciaHoje = hoje;
+            _cacheMeses.Clear();
+            _ultimaVersaoCarregada = -1;
+        }
 
         if (_ultimaVersaoCarregada == versaoAtual &&
             _ultimoAnoCarregado == ano &&
@@ -263,12 +294,77 @@ public partial class MainViewModel : ObservableObject
         var receitasDoMes = await receitasTask;
         var despesasDoMes = await despesasTask;
 
-        var totalReceitasRecebidas = receitasDoMes.Where(r => r.Recebida).Sum(r => r.Valor);
-        var totalReceitasPendentes = receitasDoMes.Where(r => !r.Recebida).Sum(r => r.Valor);
-        var despesasMes = despesasDoMes.Sum(d => d.Valor);
+        decimal totalReceitasRecebidas = 0m;
+        decimal totalReceitasPendentes = 0m;
+        foreach (var r in receitasDoMes)
+        {
+            if (r.Recebida)
+            {
+                totalReceitasRecebidas += r.Valor;
+            }
+            else
+            {
+                totalReceitasPendentes += r.Valor;
+            }
+        }
+
+        decimal despesasMes = 0m;
+        decimal despesasPagasMes = 0m;
+        decimal despesasPendentesMes = 0m;
+        int qtdAtrasadas = 0;
+        decimal valorAtrasadas = 0m;
+        int qtdVencendo = 0;
+        decimal valorVencendo = 0m;
+        var limiteVencendo = hoje.AddDays(3);
+
+        foreach (var d in despesasDoMes)
+        {
+            despesasMes += d.Valor;
+            if (d.Paga)
+            {
+                despesasPagasMes += d.Valor;
+            }
+            else
+            {
+                despesasPendentesMes += d.Valor;
+                if (d.Vencimento.HasValue)
+                {
+                    var venc = d.Vencimento.Value.Date;
+                    if (venc < hoje)
+                    {
+                        qtdAtrasadas++;
+                        valorAtrasadas += d.Valor;
+                    }
+                    else if (venc <= limiteVencendo)
+                    {
+                        qtdVencendo++;
+                        valorVencendo += d.Valor;
+                    }
+                }
+            }
+        }
+
         var balancoMes = totalReceitasRecebidas - despesasMes;
-        var despesasPagasMes = despesasDoMes.Where(d => d.Paga).Sum(d => d.Valor);
-        var despesasPendentesMes = despesasDoMes.Where(d => !d.Paga).Sum(d => d.Valor);
+        var hasAlertaVencimentos = qtdAtrasadas > 0 || qtdVencendo > 0;
+        var hasDespesasAtrasadas = qtdAtrasadas > 0;
+        string alertaTitulo = string.Empty;
+        string alertaDetalhe = string.Empty;
+
+        if (qtdAtrasadas > 0 && qtdVencendo > 0)
+        {
+            alertaTitulo = "Atenção aos vencimentos deste mês";
+            alertaDetalhe = $"{qtdAtrasadas} atrasada(s) ({valorAtrasadas.ToString("C", PtBr)}) • {qtdVencendo} vencendo em breve ({valorVencendo.ToString("C", PtBr)})";
+        }
+        else if (qtdAtrasadas > 0)
+        {
+            alertaTitulo = qtdAtrasadas == 1 ? "1 despesa atrasada neste mês" : $"{qtdAtrasadas} despesas atrasadas neste mês";
+            alertaDetalhe = $"Total em atraso: {valorAtrasadas.ToString("C", PtBr)}";
+        }
+        else if (qtdVencendo > 0)
+        {
+            alertaTitulo = qtdVencendo == 1 ? "1 despesa vencendo em breve" : $"{qtdVencendo} despesas vencendo em breve";
+            alertaDetalhe = $"Total nos próximos 3 dias: {valorVencendo.ToString("C", PtBr)}";
+        }
 
         var mesCache = new MainMesCache(
             totalReceitasPendentes,
@@ -277,6 +373,10 @@ public partial class MainViewModel : ObservableObject
             balancoMes,
             despesasPagasMes,
             despesasPendentesMes,
+            hasAlertaVencimentos,
+            hasDespesasAtrasadas,
+            alertaTitulo,
+            alertaDetalhe,
             receitasDoMes.Take(6).ToList(),
             despesasDoMes.Take(6).ToList());
 
@@ -304,6 +404,10 @@ public partial class MainViewModel : ObservableObject
         BalancoMes = cache.BalancoMes;
         DespesasPagasMes = cache.DespesasPagasMes;
         DespesasPendentesMes = cache.DespesasPendentesMes;
+        HasAlertaVencimentos = cache.HasAlertaVencimentos;
+        HasDespesasAtrasadas = cache.HasDespesasAtrasadas;
+        AlertaVencimentosTitulo = cache.AlertaVencimentosTitulo;
+        AlertaVencimentosDetalhe = cache.AlertaVencimentosDetalhe;
         ReceitasRecentes = new ObservableCollection<Receita>(cache.ReceitasRecentes);
         DespesasRecentes = new ObservableCollection<Despesa>(cache.DespesasRecentes);
 
@@ -409,12 +513,15 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
+        int repetir = ReceitaRecorrente ? ReceitaRepetirMeses : 1;
+
         await _financeService.AddReceitaAsync(
             ReceitaDescricao.Trim(),
             valor,
             ReceitaData,
             null,
-            ReceitaRecebida);
+            ReceitaRecebida,
+            repetir);
 
         LimparFormularioReceita();
         await CarregarDadosAsync();
@@ -589,7 +696,17 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        await _financeService.DeleteReceitaAsync(receita.Id);
+        bool excluirFuturas = false;
+        if (receita.GrupoId.HasValue)
+        {
+            excluirFuturas = await _dialogService.ShowConfirmationAsync(
+                "Excluir parcelas futuras?",
+                "Esta receita faz parte de um grupo. Deseja excluir APENAS esta receita ou também TODAS as parcelas futuras?",
+                "Todas as futuras",
+                "Apenas esta");
+        }
+
+        await _financeService.DeleteReceitaAsync(receita.Id, excluirFuturas);
         if (_editingReceitaId == receita.Id)
         {
             FecharEdicaoModal();
@@ -660,13 +777,25 @@ public partial class MainViewModel : ObservableObject
 
         if (_currentEditMode == EditMode.Receita && _editingReceitaId.HasValue)
         {
+            bool atualizarFuturas = false;
+            var receita = await _financeService.GetReceitaAsync(_editingReceitaId.Value);
+            if (receita != null && receita.GrupoId.HasValue)
+            {
+                atualizarFuturas = await _dialogService.ShowConfirmationAsync(
+                    "Atualizar parcelas futuras?",
+                    "Deseja aplicar essa alteração apenas a esta receita ou também a todas as parcelas futuras deste grupo?",
+                    "Também às futuras",
+                    "Apenas a esta");
+            }
+
             await _financeService.UpdateReceitaAsync(
                 _editingReceitaId.Value,
                 EditDescricao.Trim(),
                 valor,
                 EditData,
                 null,
-                EditReceitaRecebida);
+                EditReceitaRecebida,
+                atualizarFuturas);
         }
         else if (_currentEditMode == EditMode.Despesa && _editingDespesaId.HasValue)
         {
@@ -759,6 +888,8 @@ public partial class MainViewModel : ObservableObject
         ReceitaValor = string.Empty;
         ReceitaData = DateTime.Today;
         ReceitaRecebida = true;
+        ReceitaRecorrente = false;
+        ReceitaRepetirMeses = 2;
     }
 
     private void LimparFormularioDespesa()
