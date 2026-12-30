@@ -21,7 +21,7 @@ O sistema SHALL consultar o endpoint `releases/latest` do repositório oficial n
 - **THEN** o sistema baixa o pacote `.apk`, solicita permissão de fontes desconhecidas (`ActionManageUnknownAppSources`) caso ainda não concedida, ou abre o instalador do sistema via `FileProvider` com permissão de leitura do URI
 
 ### Requirement: Persistência de Tema Visual e Histórico de Versões
-O sistema SHALL permitir alternar entre Tema Escuro (padrão) e Tema Claro salvando a preferência em `app_theme`, além de exibir as notas da versão atual e o histórico completo de lançamentos cadastrados no `ChangelogService`.
+O sistema SHALL permitir alternar entre Tema Escuro (padrão) e Tema Claro salvando a preferência em `app_theme`, além de exibir as notas da versão atual e o histórico completo de lançamentos do aplicativo (com fallback seguro caso o histórico esteja indisponível).
 
 #### Scenario: Troca e restauração de tema
 - **WHEN** o usuário alterna o tema para Claro ou Escuro e reinicia o aplicativo
