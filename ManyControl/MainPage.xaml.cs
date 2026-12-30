@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using ManyControl.ViewModels;
+using ManyControl.Views;
 
 namespace ManyControl;
 
@@ -12,6 +14,17 @@ public partial class MainPage : ContentPage
     {
         InitializeComponent();
         BindingContext = _viewModel = viewModel;
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.IsCategoriasModalVisible) &&
+            _viewModel.IsCategoriasModalVisible &&
+            CategoriasModalHost.Content is null)
+        {
+            CategoriasModalHost.Content = new CategoriasModalView(_viewModel.GetOrCreateCategoriasModalViewModel());
+        }
     }
 
     protected override void OnAppearing()

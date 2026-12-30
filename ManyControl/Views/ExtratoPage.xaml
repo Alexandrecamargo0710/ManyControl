@@ -198,6 +198,104 @@
                     </VerticalStackLayout>
                 </Border>
 
+                <!-- Bloco Resumo: Despesas por categoria -->
+                <Border Style="{StaticResource CardBorderStyle}" Padding="14,12">
+                    <VerticalStackLayout Spacing="10">
+                        <Grid ColumnDefinitions="*,Auto" VerticalOptions="Center">
+                            <VerticalStackLayout Spacing="1" VerticalOptions="Center">
+                                <Label Text="Despesas por categoria"
+                                       FontSize="15"
+                                       FontAttributes="Bold"
+                                       TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" />
+                                <Label Text="Toque em uma categoria para filtrar o extrato"
+                                       FontSize="11"
+                                       IsVisible="{Binding HasResumoCategorias}"
+                                       TextColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}" />
+                            </VerticalStackLayout>
+                            <Button Grid.Column="1"
+                                    Text="Gerenciar"
+                                    HeightRequest="32"
+                                    Padding="12,0"
+                                    FontSize="11"
+                                    CornerRadius="8"
+                                    BackgroundColor="{AppThemeBinding Light=#F1F5F9, Dark=#374151}"
+                                    TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
+                                    VerticalOptions="Center"
+                                    Command="{Binding AbrirGerenciarCategoriasCommand}"
+                                    CommandParameter="Despesa" />
+                        </Grid>
+
+                        <Label Text="Nenhuma despesa registrada neste mês."
+                               FontSize="12"
+                               TextColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}">
+                            <Label.Triggers>
+                                <DataTrigger TargetType="Label" Binding="{Binding HasResumoCategorias}" Value="True">
+                                    <Setter Property="IsVisible" Value="False" />
+                                </DataTrigger>
+                                <DataTrigger TargetType="Label" Binding="{Binding HasResumoCategorias}" Value="False">
+                                    <Setter Property="IsVisible" Value="True" />
+                                </DataTrigger>
+                            </Label.Triggers>
+                        </Label>
+
+                        <VerticalStackLayout IsVisible="{Binding HasResumoCategorias}"
+                                             BindableLayout.ItemsSource="{Binding ResumoCategoriasDespesas}"
+                                             Spacing="8">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ResumoCategoriaItemViewModel">
+                                    <Border StrokeThickness="1"
+                                            Padding="10,8">
+                                        <Border.StrokeShape>
+                                            <RoundRectangle CornerRadius="10" />
+                                        </Border.StrokeShape>
+                                        <Border.Triggers>
+                                            <DataTrigger TargetType="Border" Binding="{Binding IsSelecionada}" Value="True">
+                                                <Setter Property="Stroke" Value="#0284C7" />
+                                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#E0F2FE, Dark=#0C4A6E}" />
+                                            </DataTrigger>
+                                            <DataTrigger TargetType="Border" Binding="{Binding IsSelecionada}" Value="False">
+                                                <Setter Property="Stroke" Value="{AppThemeBinding Light=#E2E8F0, Dark=#374151}" />
+                                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
+                                            </DataTrigger>
+                                        </Border.Triggers>
+                                        <Border.GestureRecognizers>
+                                            <TapGestureRecognizer Command="{Binding Source={x:Reference ExtratoPageRoot}, Path=ViewModel.SelecionarCategoriaResumoCommand, x:DataType=views:ExtratoPage}"
+                                                                  CommandParameter="{Binding .}" />
+                                        </Border.GestureRecognizers>
+                                        <VerticalStackLayout Spacing="4">
+                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" VerticalOptions="Center">
+                                                <Label Grid.Column="0"
+                                                       Text="{Binding Nome}"
+                                                       FontSize="13"
+                                                       FontAttributes="Bold"
+                                                       LineBreakMode="TailTruncation"
+                                                       TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
+                                                       VerticalOptions="Center" />
+                                                <Label Grid.Column="1"
+                                                       Text="{Binding ValorTexto}"
+                                                       FontSize="13"
+                                                       FontAttributes="Bold"
+                                                       TextColor="{AppThemeBinding Light=#DC2626, Dark=#F87171}"
+                                                       VerticalOptions="Center" />
+                                                <Label Grid.Column="2"
+                                                       Text="{Binding PercentualTexto}"
+                                                       FontSize="12"
+                                                       FontAttributes="Bold"
+                                                       TextColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}"
+                                                       VerticalOptions="Center" />
+                                            </Grid>
+                                            <ProgressBar Progress="{Binding Percentual}"
+                                                         ProgressColor="#0284C7"
+                                                         BackgroundColor="{AppThemeBinding Light=#E2E8F0, Dark=#374151}"
+                                                         HeightRequest="5" />
+                                        </VerticalStackLayout>
+                                    </Border>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+
                 <!-- Barra de Pesquisa por Descrição -->
                 <Border Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#374151}"
                         StrokeThickness="1"
@@ -383,6 +481,28 @@
                     </Button>
                 </FlexLayout>
 
+                <!-- Filtro por Categoria -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" VerticalOptions="Center">
+                    <Picker Grid.Column="0"
+                            Title="Filtrar por categoria"
+                            ItemsSource="{Binding CategoriasFiltro}"
+                            SelectedItem="{Binding CategoriaFiltroSelecionada}"
+                            TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
+                            TitleColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}"
+                            BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#111827}" />
+                    <Button Grid.Column="1"
+                            Text="Limpar"
+                            HeightRequest="38"
+                            Padding="12,0"
+                            FontSize="12"
+                            CornerRadius="8"
+                            BackgroundColor="{AppThemeBinding Light=#E0F2FE, Dark=#0C4A6E}"
+                            TextColor="{AppThemeBinding Light=#0369A1, Dark=#7DD3FC}"
+                            IsVisible="{Binding TemFiltroCategoriaAtivo}"
+                            VerticalOptions="Center"
+                            Command="{Binding LimparFiltroCategoriaCommand}" />
+                </Grid>
+
                 <!-- Cabeçalho da Lista de Transações do Mês -->
                 <VerticalStackLayout Spacing="8">
                     <Grid ColumnDefinitions="*,Auto" Margin="4,0">
@@ -480,6 +600,20 @@
                                                        IsVisible="{Binding HasVencimento}" />
                                                 <Border StrokeThickness="0"
                                                         Padding="6,2"
+                                                        BackgroundColor="{AppThemeBinding Light=#E0F2FE, Dark=#1E3A5F}"
+                                                        IsVisible="{Binding HasCategoria}"
+                                                        VerticalOptions="Center">
+                                                    <Border.StrokeShape>
+                                                        <RoundRectangle CornerRadius="6" />
+                                                    </Border.StrokeShape>
+                                                    <Label Text="{Binding CategoriaNome}"
+                                                           TextColor="{AppThemeBinding Light=#0369A1, Dark=#7DD3FC}"
+                                                           FontSize="10"
+                                                           FontAttributes="Bold"
+                                                           VerticalOptions="Center" />
+                                                </Border>
+                                                <Border StrokeThickness="0"
+                                                        Padding="6,2"
                                                         BackgroundColor="{Binding AlertaVencimentoFundo}"
                                                         IsVisible="{Binding HasAlertaVencimento}"
                                                         VerticalOptions="Center">
@@ -547,6 +681,12 @@
 
                     <Entry Text="{Binding EditDescricao}" Placeholder="Descrição" />
                     <Entry Text="{Binding EditValor}" Placeholder="Valor" Keyboard="Numeric" />
+                    <Picker Title="Categoria (opcional)"
+                            ItemsSource="{Binding EditCategoriasDisponiveis}"
+                            SelectedItem="{Binding EditCategoriaSelecionada}"
+                            TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
+                            TitleColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}"
+                            BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
                     <DatePicker Date="{Binding EditData}" />
 
                     <VerticalStackLayout IsVisible="{Binding IsEditReceitaRecebidaVisible}" Spacing="4">
@@ -573,6 +713,10 @@
                 </VerticalStackLayout>
             </Border>
         </Grid>
+        <!-- Host Lazy-Load do Modal de Gerenciar Categorias -->
+        <ContentView x:Name="CategoriasModalHost"
+                     IsVisible="{Binding IsCategoriasModalVisible}"
+                     ZIndex="20" />
     </Grid>
 
 </ContentPage>
