@@ -4,12 +4,13 @@ Estas regras estão sempre ativas em todas as conversas deste repositório, incl
 
 ## 1. Guardião Automático das Especificações (`openspec/specs/`)
 
-Antes de editar qualquer lógica C# ou comportamento XAML que envolva regras de negócio, cálculos, banco SQLite, autenticação, sincronização ou atualizações, **leia obrigatoriamente** a especificação oficial correspondente:
+Antes de editar qualquer lógica C# ou comportamento XAML que envolva regras de negócio, cálculos, banco SQLite, autenticação, sincronização ou atualizações, **leia obrigatoriamente** a especificação oficial correspondente em `openspec/specs/` (considere sempre todos os arquivos presentes nessa pasta, mesmo que novas specs sejam adicionadas):
 
-- `openspec/specs/despesas-e-parcelas/spec.md` — Cadastro avulso/repetido (`GrupoId`), status de pagamento, edição inteligente e exclusão lógica (*tombstone*).
-- `openspec/specs/receitas-e-balanco/spec.md` — Receitas recebidas vs. a receber, cálculo do Balanço do Mês, consultas por intervalo indexado, limite `Take(6)` no Início e filtros do Extrato.
+- `openspec/specs/despesas-e-parcelas/spec.md` — Cadastro avulso/repetido (`GrupoId`), status de pagamento, alertas de vencimento, edição inteligente e exclusão lógica (*tombstone*).
+- `openspec/specs/receitas-e-balanco/spec.md` — Receitas avulsas/repetidas, recebidas vs. a receber, cálculo do Balanço do Mês, consultas por intervalo indexado, limite `Take(6)` no Início, pesquisa, resumo por categoria e filtros do Extrato.
+- `openspec/specs/categorias-personalizadas/spec.md` — Seleção opcional de categoria nos lançamentos e gerenciamento (criação, renomeação e exclusão lógica com validação de duplicidade).
 - `openspec/specs/sincronizacao-e-contas/spec.md` — SQLite `WAL` + categorias padrão, OAuth Google (`prompt=select_account consent`), merge *Last-Write-Wins*, backups locais, desconexão segura e isolamento `Debug`/`Release`.
-- `openspec/specs/atualizacao-e-configuracoes/spec.md` — Auto-update via GitHub Releases (`.exe` / `.apk`), persistência de tema Claro/Escuro e histórico de versões.
+- `openspec/specs/atualizacao-e-configuracoes/spec.md` — Auto-update via GitHub Releases (`.exe` / `.apk`), persistência de tema Claro/Escuro e histórico de versões (`changelog.json`).
 
 ## 2. Protocolo quando uma "Correção Pequena" Afetar uma Regra
 
@@ -21,6 +22,16 @@ Se o usuário pedir uma alteração rápida direto no chat (sem acionar o OpenSp
    - **(a)** Resolver o ajuste sem quebrar a regra atual;
    - **(b)** Aplicar a mudança e já atualizar a spec correspondente (rodando `openspec validate --specs --strict`); ou
    - **(c)** Abrir uma proposta estruturada pelo OpenSpec (`openspec-propose`).
+
+## 2.1. Blindagem Contra Spec Drift (Regras Mortas ou Desatualizadas)
+
+Para evitar que `openspec/specs/` ou o próprio `AGENTS.md` fiquem desatualizados em relação ao código real:
+
+- **Conferência na Leitura (Dívida Pré-Existente):** Sempre que ler uma spec e o código correspondente para trabalhar em uma área, verifique se existe qualquer regra morta, nome obsoleto ou divergência já presente entre o código atual e a spec. Se encontrar, avise o usuário imediatamente antes de prosseguir.
+- **Auditoria Obrigatória no Fechamento (Diff da Branch):** Antes de solicitar autorização para `git commit` ou `git merge`, compare o diff completo da branch (contra `develop` ou `main`, não apenas alterações não versionadas) com as specs de `openspec/specs/` relacionadas aos domínios alterados (e confira se alguma spec foi criada/removida para manter a Seção 1 atualizada), declarando explicitamente na resposta:
+  - *"Auditoria de Specs: nenhum impacto encontrado"*, ou
+  - A lista exata de arquivos/trechos de `openspec/specs/` (ou `AGENTS.md`) que precisam ser atualizados.
+- **Specs Focadas em Comportamento:** Ao criar ou editar specs, priorize regras de negócio e contratos observáveis (chaves de `Preferences`, caminhos de isolamento `Debug`/`Release`, formatos de arquivo/sync), evitando citar nomes internos de classes ou métodos que possam mudar em refatorações.
 
 ## 3. Padrão de Branches e Fluxo Git (Modelo em 2 Trilhas)
 

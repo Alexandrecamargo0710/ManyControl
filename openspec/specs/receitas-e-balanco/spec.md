@@ -88,7 +88,7 @@ Ao editar ou excluir uma receita que possua `GrupoId` preenchido, o sistema SHAL
 
 #### Scenario: Edição aplicada apenas à parcela atual da receita
 - **WHEN** o usuário edita uma receita com `GrupoId` e escolhe "Apenas a esta"
-- **THEN** o sistema atualiza `Descricao`, `Valor`, `Data`, `Recebida` e `UpdatedAt` somente da receita selecionada
+- **THEN** o sistema atualiza `Descricao`, `Valor`, `Data`, `CategoriaId`, `Recebida` e `UpdatedAt` somente da receita selecionada
 
 #### Scenario: Edição replicada para parcelas futuras da receita
 - **WHEN** o usuário edita uma receita com `GrupoId` e escolhe "Também às futuras"

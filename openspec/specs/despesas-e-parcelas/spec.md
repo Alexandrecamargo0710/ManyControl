@@ -32,7 +32,7 @@ Ao editar uma despesa que possua `GrupoId` preenchido, o sistema SHALL perguntar
 
 #### Scenario: Edição aplicada apenas à parcela atual
 - **WHEN** o usuário edita uma despesa com `GrupoId` e escolhe "Apenas a esta"
-- **THEN** o sistema atualiza `Descricao`, `Valor`, `Data`, `Vencimento`, `Paga` e `UpdatedAt` somente da despesa selecionada
+- **THEN** o sistema atualiza `Descricao`, `Valor`, `Data`, `CategoriaId`, `Vencimento`, `Paga` e `UpdatedAt` somente da despesa selecionada
 
 #### Scenario: Edição replicada para parcelas futuras
 - **WHEN** o usuário edita uma despesa com `GrupoId` e escolhe "Também às futuras"
