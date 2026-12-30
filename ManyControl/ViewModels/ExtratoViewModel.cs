@@ -60,6 +60,9 @@ public partial class ExtratoViewModel : ObservableObject
     public partial bool IsFiltroPendentes { get; set; }
 
     [ObservableProperty]
+    public partial bool IsFiltroAtrasadas { get; set; }
+
+    [ObservableProperty]
     public partial bool IsFiltroPagas { get; set; }
 
     [ObservableProperty]
@@ -144,6 +147,7 @@ public partial class ExtratoViewModel : ObservableObject
     private List<TransacaoItemViewModel> _todasTransacoesMes = new();
     private readonly Dictionary<(int Ano, int Mes), ExtratoMesCache> _cacheMeses = new();
     private long _versaoCacheMeses = -1;
+    private DateTime _ultimaDataReferenciaHoje = DateTime.Today;
     private CancellationTokenSource? _carregarMesCts;
     private CancellationTokenSource? _pesquisaDebounceCts;
     private string _ultimoTermoNormalizado = string.Empty;
@@ -200,6 +204,14 @@ public partial class ExtratoViewModel : ObservableObject
         var ano = MesReferencia.Year;
         var mes = MesReferencia.Month;
         var versaoAtual = _financeService.DataVersion;
+        var hoje = DateTime.Today;
+
+        if (_ultimaDataReferenciaHoje != hoje)
+        {
+            _ultimaDataReferenciaHoje = hoje;
+            _cacheMeses.Clear();
+            _ultimaVersaoCarregada = -1;
+        }
 
         if (_ultimaVersaoCarregada == versaoAtual &&
             _ultimoAnoCarregado == ano &&
@@ -477,6 +489,7 @@ public partial class ExtratoViewModel : ObservableObject
             "Receitas" => item.IsReceita,
             "Despesas" => item.IsDespesa,
             "Pendentes" => item.IsDespesa && !item.Paga,
+            "Atrasadas" => item.IsDespesa && item.IsAtrasada,
             "Pagas" => item.IsDespesa && item.Paga,
             _ => true
         };
@@ -598,6 +611,7 @@ public partial class ExtratoViewModel : ObservableObject
         IsFiltroReceitas = tipo == "Receitas";
         IsFiltroDespesas = tipo == "Despesas";
         IsFiltroPendentes = tipo == "Pendentes";
+        IsFiltroAtrasadas = tipo == "Atrasadas";
         IsFiltroPagas = tipo == "Pagas";
         AplicarFiltros();
     }
@@ -629,7 +643,7 @@ public partial class ExtratoViewModel : ObservableObject
 
                 RecalcularResumoDoCache();
                 AtualizarCacheMesAtual();
-                if (FiltroTipo is "Pendentes" or "Pagas")
+                if (FiltroTipo is "Pendentes" or "Atrasadas" or "Pagas")
                 {
                     AplicarFiltros();
                 }
@@ -654,7 +668,7 @@ public partial class ExtratoViewModel : ObservableObject
 
                 RecalcularResumoDoCache();
                 AtualizarCacheMesAtual();
-                if (FiltroTipo is "Pendentes" or "Pagas")
+                if (FiltroTipo is "Pendentes" or "Atrasadas" or "Pagas")
                 {
                     AplicarFiltros();
                 }
@@ -761,7 +775,18 @@ public partial class ExtratoViewModel : ObservableObject
 
         if (item.Tipo == "Receita")
         {
-            await _financeService.DeleteReceitaAsync(item.Id);
+            bool excluirFuturas = false;
+            var receita = item.ReceitaOriginal ?? await _financeService.GetReceitaAsync(item.Id);
+            if (receita != null && receita.GrupoId.HasValue)
+            {
+                excluirFuturas = await _dialogService.ShowConfirmationAsync(
+                    "Excluir parcelas futuras?",
+                    "Esta receita faz parte de um grupo. Deseja excluir APENAS esta receita ou também TODAS as parcelas futuras?",
+                    "Todas as futuras",
+                    "Apenas esta");
+            }
+
+            await _financeService.DeleteReceitaAsync(item.Id, excluirFuturas);
         }
         else
         {
@@ -809,13 +834,25 @@ public partial class ExtratoViewModel : ObservableObject
 
         if (_editingTipo == "Receita")
         {
+            bool atualizarFuturas = false;
+            var receita = await _financeService.GetReceitaAsync(_editingId.Value);
+            if (receita != null && receita.GrupoId.HasValue)
+            {
+                atualizarFuturas = await _dialogService.ShowConfirmationAsync(
+                    "Atualizar parcelas futuras?",
+                    "Deseja aplicar essa alteração apenas a esta receita ou também a todas as parcelas futuras deste grupo?",
+                    "Também às futuras",
+                    "Apenas a esta");
+            }
+
             await _financeService.UpdateReceitaAsync(
                 _editingId.Value,
                 EditDescricao.Trim(),
                 valor,
                 EditData,
                 null,
-                EditReceitaRecebida);
+                EditReceitaRecebida,
+                atualizarFuturas);
         }
         else
         {
@@ -967,6 +1004,12 @@ public partial class TransacaoItemViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(StatusPagamentoCor))]
     [NotifyPropertyChangedFor(nameof(StatusPagamentoFundo))]
     [NotifyPropertyChangedFor(nameof(StatusPagamentoIcone))]
+    [NotifyPropertyChangedFor(nameof(IsAtrasada))]
+    [NotifyPropertyChangedFor(nameof(IsVencendoEmBreve))]
+    [NotifyPropertyChangedFor(nameof(HasAlertaVencimento))]
+    [NotifyPropertyChangedFor(nameof(AlertaVencimentoTexto))]
+    [NotifyPropertyChangedFor(nameof(AlertaVencimentoCor))]
+    [NotifyPropertyChangedFor(nameof(AlertaVencimentoFundo))]
     public partial bool Paga { get; set; }
 
     public bool IsDespesa => Tipo == "Despesa";
@@ -974,6 +1017,52 @@ public partial class TransacaoItemViewModel : ObservableObject
     public string StatusPagamentoCor => Paga ? "#34D399" : "#FBBF24";
     public string StatusPagamentoFundo => Paga ? "#064E3B" : "#451A03";
     public string StatusPagamentoIcone => Paga ? "✓" : "⏳";
+
+    public bool IsAtrasada => IsDespesa && !Paga && Vencimento.HasValue && Vencimento.Value.Date < DateTime.Today;
+
+    public bool IsVencendoEmBreve
+    {
+        get
+        {
+            if (!IsDespesa || Paga || !Vencimento.HasValue)
+            {
+                return false;
+            }
+
+            var hoje = DateTime.Today;
+            var venc = Vencimento.Value.Date;
+            return venc >= hoje && venc <= hoje.AddDays(3);
+        }
+    }
+
+    public bool HasAlertaVencimento => IsAtrasada || IsVencendoEmBreve;
+
+    public string AlertaVencimentoTexto
+    {
+        get
+        {
+            if (IsAtrasada)
+            {
+                return "⚠ ATRASADA";
+            }
+
+            if (IsVencendoEmBreve && Vencimento.HasValue)
+            {
+                var dias = (Vencimento.Value.Date - DateTime.Today).Days;
+                return dias switch
+                {
+                    0 => "⏰ VENCE HOJE",
+                    1 => "⏰ VENCE AMANHÃ",
+                    _ => $"⏰ VENCE EM {dias}D"
+                };
+            }
+
+            return string.Empty;
+        }
+    }
+
+    public string AlertaVencimentoCor => "#FFFFFF";
+    public string AlertaVencimentoFundo => IsAtrasada ? "#DC2626" : "#D97706";
 
     [ObservableProperty]
     public partial bool Recebida { get; set; } = true;

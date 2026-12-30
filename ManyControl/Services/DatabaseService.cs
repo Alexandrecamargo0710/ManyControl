@@ -6,7 +6,7 @@ namespace ManyControl.Services;
 
 public class DatabaseService
 {
-    private const int CurrentSchemaVersion = 1;
+    private const int CurrentSchemaVersion = 2;
 
     private readonly IDbContextFactory<FinanceDbContext> _contextFactory;
 
@@ -37,23 +37,32 @@ public class DatabaseService
         var userVersion = await GetUserVersionAsync(context);
         if (userVersion < CurrentSchemaVersion)
         {
-            await EnsureDeletedAtColumnsAsync(context);
-            await EnsureDespesaPagamentoColumnsAsync(context);
-
-            try
+            if (userVersion < 1)
             {
-                await context.Database.ExecuteSqlRawAsync(@"
-                    CREATE INDEX IF NOT EXISTS idx_despesas_data_deleted ON Despesas(Data, DeletedAt);
-                    CREATE INDEX IF NOT EXISTS idx_receitas_data_deleted ON Receitas(Data, DeletedAt);
-                ");
-            }
-            catch
-            {
-                // Índices opcionais se a tabela estiver sendo criada
+                await EnsureDeletedAtColumnsAsync(context);
+                await EnsureDespesaPagamentoColumnsAsync(context);
+
+                try
+                {
+                    await context.Database.ExecuteSqlRawAsync(@"
+                        CREATE INDEX IF NOT EXISTS idx_despesas_data_deleted ON Despesas(Data, DeletedAt);
+                        CREATE INDEX IF NOT EXISTS idx_receitas_data_deleted ON Receitas(Data, DeletedAt);
+                    ");
+                }
+                catch
+                {
+                    // Índices opcionais se a tabela estiver sendo criada
+                }
+
+                await SeedDefaultCategoriesIfEmptyAsync(context);
+                await DeduplicateCategoriasAsync(context);
             }
 
-            await SeedDefaultCategoriesIfEmptyAsync(context);
-            await DeduplicateCategoriasAsync(context);
+            if (userVersion < 2)
+            {
+                await EnsureReceitaGrupoIdColumnAsync(context);
+            }
+
             await TryExecuteAsync(context, $"PRAGMA user_version = {CurrentSchemaVersion};");
         }
         else
@@ -159,6 +168,11 @@ public class DatabaseService
         await TryExecuteAsync(context, "ALTER TABLE Despesas ADD COLUMN Paga INTEGER NOT NULL DEFAULT 0");
         await TryExecuteAsync(context, "ALTER TABLE Despesas ADD COLUMN DataPagamento TEXT NULL");
         await TryExecuteAsync(context, "ALTER TABLE Despesas ADD COLUMN GrupoId TEXT NULL");
+    }
+
+    private static async Task EnsureReceitaGrupoIdColumnAsync(FinanceDbContext context)
+    {
+        await TryExecuteAsync(context, "ALTER TABLE Receitas ADD COLUMN GrupoId TEXT NULL");
     }
 
     private static async Task TryExecuteAsync(FinanceDbContext context, string sql)

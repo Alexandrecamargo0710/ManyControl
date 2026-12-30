@@ -210,27 +210,43 @@ public class FinanceService
         return categoria;
     }
 
-    public async Task AddReceitaAsync(string descricao, decimal valor, DateTime data, Guid? categoriaId, bool recebida = true)
+    public async Task AddReceitaAsync(string descricao, decimal valor, DateTime data, Guid? categoriaId, bool recebida = true, int repetirMeses = 1)
     {
         await using var context = await _contextFactory.CreateDbContextAsync();
 
-        context.Receitas.Add(new Receita
+        var totalMeses = Math.Max(1, repetirMeses);
+        Guid? grupoId = totalMeses > 1 ? Guid.NewGuid() : null;
+        var nowUtc = DateTime.UtcNow;
+
+        for (int i = 0; i < totalMeses; i++)
         {
-            Id = Guid.NewGuid(),
-            Descricao = descricao,
-            Valor = valor,
-            Data = data,
-            CategoriaId = categoriaId,
-            Recebida = recebida,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
-        });
+            context.Receitas.Add(new Receita
+            {
+                Id = Guid.NewGuid(),
+                Descricao = descricao,
+                Valor = valor,
+                Data = data.AddMonths(i),
+                CategoriaId = categoriaId,
+                Recebida = i == 0 && recebida,
+                GrupoId = grupoId,
+                CreatedAt = nowUtc,
+                UpdatedAt = nowUtc
+            });
+        }
 
         await context.SaveChangesAsync();
         NotificarAlteracaoDados();
     }
 
-    public async Task UpdateReceitaAsync(Guid id, string descricao, decimal valor, DateTime data, Guid? categoriaId, bool recebida)
+    public async Task<Receita?> GetReceitaAsync(Guid id)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        return await context.Receitas
+            .AsNoTracking()
+            .FirstOrDefaultAsync(r => r.Id == id && r.DeletedAt == null);
+    }
+
+    public async Task UpdateReceitaAsync(Guid id, string descricao, decimal valor, DateTime data, Guid? categoriaId, bool recebida, bool atualizarFuturas = false)
     {
         await using var context = await _contextFactory.CreateDbContextAsync();
 
@@ -240,12 +256,30 @@ public class FinanceService
             return;
         }
 
+        var dataOriginal = receita.Data;
+        var nowUtc = DateTime.UtcNow;
+
         receita.Descricao = descricao;
         receita.Valor = valor;
         receita.Data = data;
         receita.CategoriaId = categoriaId;
         receita.Recebida = recebida;
-        receita.UpdatedAt = DateTime.UtcNow;
+        receita.UpdatedAt = nowUtc;
+
+        if (atualizarFuturas && receita.GrupoId.HasValue)
+        {
+            var futuras = await context.Receitas
+                .Where(r => r.GrupoId == receita.GrupoId && r.Data > dataOriginal && r.Id != receita.Id && r.DeletedAt == null)
+                .ToListAsync();
+
+            foreach (var futura in futuras)
+            {
+                futura.Descricao = descricao;
+                futura.Valor = valor;
+                futura.CategoriaId = categoriaId;
+                futura.UpdatedAt = nowUtc;
+            }
+        }
 
         await context.SaveChangesAsync();
         NotificarAlteracaoDados();
@@ -268,7 +302,7 @@ public class FinanceService
         NotificarAlteracaoDados();
     }
 
-    public async Task DeleteReceitaAsync(Guid id)
+    public async Task DeleteReceitaAsync(Guid id, bool excluirFuturas = false)
     {
         await using var context = await _contextFactory.CreateDbContextAsync();
 
@@ -278,8 +312,23 @@ public class FinanceService
             return;
         }
 
-        receita.DeletedAt = DateTime.UtcNow;
-        receita.UpdatedAt = receita.DeletedAt.Value;
+        var nowUtc = DateTime.UtcNow;
+        receita.DeletedAt = nowUtc;
+        receita.UpdatedAt = nowUtc;
+
+        if (excluirFuturas && receita.GrupoId.HasValue)
+        {
+            var futuras = await context.Receitas
+                .Where(r => r.GrupoId == receita.GrupoId && r.Data > receita.Data && r.Id != receita.Id && r.DeletedAt == null)
+                .ToListAsync();
+
+            foreach (var futura in futuras)
+            {
+                futura.DeletedAt = nowUtc;
+                futura.UpdatedAt = nowUtc;
+            }
+        }
+
         await context.SaveChangesAsync();
         NotificarAlteracaoDados();
     }
