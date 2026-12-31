@@ -54,9 +54,8 @@ public static class MauiProgram
 
         var app = builder.Build();
 
-        using var scope = app.Services.CreateScope();
-        var databaseService = scope.ServiceProvider.GetRequiredService<DatabaseService>();
-        databaseService.InitializeAsync().GetAwaiter().GetResult();
+        var databaseService = app.Services.GetRequiredService<DatabaseService>();
+        _ = Task.Run(() => databaseService.InitializeAsync());
 
         return app;
     }

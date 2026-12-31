@@ -9,15 +9,34 @@ public class DatabaseService
     private const int CurrentSchemaVersion = 2;
 
     private readonly IDbContextFactory<FinanceDbContext> _contextFactory;
+    private readonly object _initLock = new();
+    private Task? _initializeTask;
+    private volatile bool _isInitialized;
 
     public DatabaseService(IDbContextFactory<FinanceDbContext> contextFactory)
     {
         _contextFactory = contextFactory;
     }
 
+    public bool IsInitialized => _isInitialized;
+
     public Task InitializeAsync()
     {
-        return InitializeInternalAsync();
+        if (_isInitialized)
+        {
+            return Task.CompletedTask;
+        }
+
+        lock (_initLock)
+        {
+            if (_isInitialized)
+            {
+                return Task.CompletedTask;
+            }
+
+            _initializeTask ??= InitializeInternalAsync();
+            return _initializeTask;
+        }
     }
 
     private async Task InitializeInternalAsync()
@@ -65,10 +84,8 @@ public class DatabaseService
 
             await TryExecuteAsync(context, $"PRAGMA user_version = {CurrentSchemaVersion};");
         }
-        else
-        {
-            await SeedDefaultCategoriesIfEmptyAsync(context);
-        }
+
+        _isInitialized = true;
     }
 
     private static async Task<int> GetUserVersionAsync(FinanceDbContext context)

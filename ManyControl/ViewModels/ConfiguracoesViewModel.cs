@@ -88,8 +88,6 @@ public partial class ConfiguracoesViewModel : ObservableObject
         IsDarkTheme = savedTheme != "Light";
         IsLightTheme = savedTheme == "Light";
         ThemeText = IsDarkTheme ? "Tema Escuro" : "Tema Claro";
-
-        VersaoAtual = _changelogService.GetVersaoAtual();
     }
 
     public string ThemeToggleIcon => IsDarkTheme ? "☀️" : "🌙";
@@ -160,11 +158,11 @@ public partial class ConfiguracoesViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public void AbrirHistorico()
+    public async Task AbrirHistoricoAsync()
     {
         if (HistoricoVersoes.Count == 0)
         {
-            HistoricoVersoes = _changelogService.GetHistorico();
+            HistoricoVersoes = await _changelogService.GetHistoricoAsync();
         }
 
         IsHistoricoModalOpen = true;
@@ -177,9 +175,14 @@ public partial class ConfiguracoesViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public Task AtualizarStatusAsync()
+    public async Task AtualizarStatusAsync()
     {
         SincronizarTema();
+        if (string.IsNullOrEmpty(VersaoAtual.Numero))
+        {
+            VersaoAtual = await _changelogService.GetVersaoAtualAsync();
+        }
+
         LastSyncText = _syncService.GetLastSyncText();
         LastSyncModeText = _syncService.GetLastSyncModeText();
         IsGoogleDriveConnected = _syncService.IsGoogleDriveConnected;
@@ -197,8 +200,6 @@ public partial class ConfiguracoesViewModel : ObservableObject
         {
             ConnectedEmail = string.Empty;
         }
-
-        return Task.CompletedTask;
     }
 
     private async Task CarregarEmailGoogleEmSegundoPlanoAsync()
