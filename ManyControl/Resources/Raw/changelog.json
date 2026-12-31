@@ -1,9 +1,29 @@
 [
   {
+    "Numero": "v1.1.1",
+    "DataLancamento": "31/12/2026",
+    "Titulo": "Extrato Mais Personalizável",
+    "IsAtual": true,
+    "Destaques": [
+      {
+        "Tipo": "Novidade",
+        "Titulo": "Ordenação por valor no Extrato",
+        "Descricao": "Alterne a lista de movimentações para menor ou maior valor em diante, em combinação com todos os filtros e sem alterar os cards de resumo.",
+        "Icone": "↕️"
+      },
+      {
+        "Tipo": "Novidade",
+        "Titulo": "Resumo por categoria para Receitas e minimizador",
+        "Descricao": "Alterne o resumo por categoria entre Despesas e Receitas e recolha ou expanda o bloco com preferência salva automaticamente.",
+        "Icone": "📊"
+      }
+    ]
+  },
+  {
     "Numero": "v1.1.0",
     "DataLancamento": "31/12/2026",
     "Titulo": "Categorias, Alertas de Vencimento e Mais Fluidez",
-    "IsAtual": true,
+    "IsAtual": false,
     "Destaques": [
       {
         "Tipo": "Novidade",
