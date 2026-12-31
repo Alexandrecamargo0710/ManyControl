@@ -8,7 +8,7 @@ namespace ManyControl;
 [IntentFilter(
     new[] { Intent.ActionView },
     Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable },
-    DataScheme = "com.googleusercontent.apps.467782905209-ber1veul4dtpokhbem6hf18raptoq4pm")]
+    DataScheme = "com.googleusercontent.apps.SEU_CLIENT_ID_AQUI")]
 [IntentFilter(
     new[] { Intent.ActionView },
     Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable },
