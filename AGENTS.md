@@ -53,7 +53,7 @@ Nenhum código novo deve ser desenvolvido diretamente em `main` ou `develop`. An
 
 - **Commits, Merges e Releases:** Nunca execute `git commit`, `git merge`, `git tag`, `git push` ou exclusão de branches sem autorização explícita do usuário.
 - **Isolamento `#if DEBUG`:** Nunca remova ou enfraqueça o isolamento entre `Debug` (`manycontrol-teste.db`, `google-drive-token-teste`, `manycontrol-teste.json`, `ManyControl-Teste`) e `Release`.
-- **Repositório Público (Zero Dados Sensíveis):** Nunca inclua chaves de API, OAuth Client IDs/Secrets, tokens, e-mails pessoais, caminhos locais da máquina do usuário ou registros financeiros reais em arquivos versionados ou documentos de `openspec/`.
+- **Repositório Público (Zero Dados Sensíveis):** Nunca inclua chaves de API, OAuth Client IDs/Secrets, tokens, arquivos `.keystore`/`.jks`, senhas de assinatura, e-mails pessoais, caminhos locais da máquina do usuário ou registros financeiros reais em arquivos versionados ou documentos de `openspec/`.
 
 ## 5. Protocolo de Publicação e Releases no GitHub
 

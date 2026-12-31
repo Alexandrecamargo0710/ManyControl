@@ -38,6 +38,8 @@ public partial class ConfiguracoesViewModel : ObservableObject
     [ObservableProperty]
     public partial string AppVersionText { get; set; } = $"v{AppInfo.Current.VersionString}";
 
+    public string SuporteEmail => "suportemanycontrol@gmail.com";
+
     [ObservableProperty]
     public partial string UpdateStatusText { get; set; } = "Clique para verificar novas versões";
 
@@ -524,5 +526,43 @@ public partial class ConfiguracoesViewModel : ObservableObject
         {
             IsDownloadingUpdate = false;
         }
+    }
+
+    [RelayCommand]
+    public async Task EnviarEmailSuporteAsync()
+    {
+        try
+        {
+            var assunto = Uri.EscapeDataString($"Suporte ManyControl ({AppVersionText} - {DeviceInfo.Current.Platform})");
+            var mailtoUri = new Uri($"mailto:{SuporteEmail}?subject={assunto}");
+            var opened = await Launcher.Default.OpenAsync(mailtoUri);
+
+            if (!opened)
+            {
+                await Clipboard.Default.SetTextAsync(SuporteEmail);
+                await _dialogService.ShowAlertAsync(
+                    "Suporte",
+                    $"Nenhum aplicativo de e-mail padrão foi encontrado. O endereço {SuporteEmail} foi copiado para a sua área de transferência.",
+                    "OK");
+            }
+        }
+        catch
+        {
+            await Clipboard.Default.SetTextAsync(SuporteEmail);
+            await _dialogService.ShowAlertAsync(
+                "Suporte",
+                $"Não foi possível abrir o aplicativo de e-mail. O endereço {SuporteEmail} foi copiado para a sua área de transferência.",
+                "OK");
+        }
+    }
+
+    [RelayCommand]
+    public async Task CopiarEmailSuporteAsync()
+    {
+        await Clipboard.Default.SetTextAsync(SuporteEmail);
+        await _dialogService.ShowAlertAsync(
+            "E-mail Copiado",
+            $"O endereço {SuporteEmail} foi copiado para a área de transferência.",
+            "OK");
     }
 }
