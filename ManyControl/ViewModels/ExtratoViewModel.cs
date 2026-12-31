@@ -1,4 +1,6 @@
 ﻿using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -67,6 +69,15 @@ public partial class ExtratoViewModel : ObservableObject
     public partial bool IsFiltroPagas { get; set; }
 
     [ObservableProperty]
+    public partial string OrdenacaoValor { get; set; } = "Padrao";
+
+    [ObservableProperty]
+    public partial bool IsOrdenacaoMenorValor { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsOrdenacaoMaiorValor { get; set; }
+
+    [ObservableProperty]
     public partial string TextoPesquisa { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -87,7 +98,7 @@ public partial class ExtratoViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsCarregando { get; set; }
 
-    [ObservableProperty] public partial ObservableCollection<TransacaoItemViewModel> Transacoes { get; set; } = new();
+    [ObservableProperty] public partial BatchObservableCollection<TransacaoItemViewModel> Transacoes { get; set; } = new();
 
     // Resumo e Filtro por Categoria
     [ObservableProperty] public partial ObservableCollection<ResumoCategoriaItemViewModel> ResumoCategoriasAtual { get; set; } = new();
@@ -887,6 +898,15 @@ public partial class ExtratoViewModel : ObservableObject
             }
         }
 
+        if (OrdenacaoValor == "MenorValor")
+        {
+            filtrados.Sort(CompararPorMenorValor);
+        }
+        else if (OrdenacaoValor == "MaiorValor")
+        {
+            filtrados.Sort(CompararPorMaiorValor);
+        }
+
         SincronizarTransacoesInPlace(filtrados);
         TotalTransacoesMes = filtrados.Count;
         MensagemListaVazia = string.IsNullOrEmpty(termo) && !TemFiltroCategoriaAtivo
@@ -895,43 +915,61 @@ public partial class ExtratoViewModel : ObservableObject
         IsListaVazia = filtrados.Count == 0;
     }
 
+    private static int CompararPorMenorValor(TransacaoItemViewModel a, TransacaoItemViewModel b)
+    {
+        var cmp = a.Valor.CompareTo(b.Valor);
+        if (cmp != 0)
+        {
+            return cmp;
+        }
+
+        cmp = b.Data.CompareTo(a.Data);
+        if (cmp != 0)
+        {
+            return cmp;
+        }
+
+        return string.Compare(b.Descricao, a.Descricao, StringComparison.Ordinal);
+    }
+
+    private static int CompararPorMaiorValor(TransacaoItemViewModel a, TransacaoItemViewModel b)
+    {
+        var cmp = b.Valor.CompareTo(a.Valor);
+        if (cmp != 0)
+        {
+            return cmp;
+        }
+
+        cmp = b.Data.CompareTo(a.Data);
+        if (cmp != 0)
+        {
+            return cmp;
+        }
+
+        return string.Compare(b.Descricao, a.Descricao, StringComparison.Ordinal);
+    }
+
     private void SincronizarTransacoesInPlace(List<TransacaoItemViewModel> desejados)
     {
-        var desejadosSet = new HashSet<TransacaoItemViewModel>(desejados);
-
-        for (int i = Transacoes.Count - 1; i >= 0; i--)
+        if (Transacoes.Count == desejados.Count)
         {
-            if (!desejadosSet.Contains(Transacoes[i]))
+            var identica = true;
+            for (int i = 0; i < desejados.Count; i++)
             {
-                Transacoes.RemoveAt(i);
+                if (!ReferenceEquals(Transacoes[i], desejados[i]))
+                {
+                    identica = false;
+                    break;
+                }
+            }
+
+            if (identica)
+            {
+                return;
             }
         }
 
-        for (int i = 0; i < desejados.Count; i++)
-        {
-            var item = desejados[i];
-            if (i < Transacoes.Count)
-            {
-                if (ReferenceEquals(Transacoes[i], item))
-                {
-                    continue;
-                }
-
-                var existingIndex = Transacoes.IndexOf(item);
-                if (existingIndex >= 0)
-                {
-                    Transacoes.Move(existingIndex, i);
-                }
-                else
-                {
-                    Transacoes.Insert(i, item);
-                }
-            }
-            else
-            {
-                Transacoes.Add(item);
-            }
-        }
+        Transacoes.ReplaceAll(desejados);
     }
 
     [RelayCommand]
@@ -971,6 +1009,26 @@ public partial class ExtratoViewModel : ObservableObject
         IsFiltroPendentes = tipo == "Pendentes";
         IsFiltroAtrasadas = tipo == "Atrasadas";
         IsFiltroPagas = tipo == "Pagas";
+        AplicarFiltros();
+    }
+
+    [RelayCommand]
+    public void AlternarOrdenacaoValor(string? direcao)
+    {
+        var destino = string.Equals(OrdenacaoValor, direcao, StringComparison.Ordinal) ||
+                      direcao is not ("MenorValor" or "MaiorValor")
+            ? "Padrao"
+            : direcao;
+
+        if (string.Equals(OrdenacaoValor, destino, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        CancelarDebouncePesquisa();
+        OrdenacaoValor = destino;
+        IsOrdenacaoMenorValor = destino == "MenorValor";
+        IsOrdenacaoMaiorValor = destino == "MaiorValor";
         AplicarFiltros();
     }
 
@@ -1466,4 +1524,21 @@ public partial class ResumoCategoriaItemViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsSelecionada { get; set; }
+}
+
+public sealed class BatchObservableCollection<T> : ObservableCollection<T>
+{
+    public void ReplaceAll(IReadOnlyList<T> items)
+    {
+        CheckReentrancy();
+        Items.Clear();
+        for (int i = 0; i < items.Count; i++)
+        {
+            Items.Add(items[i]);
+        }
+
+        OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
+        OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
+        OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+    }
 }
