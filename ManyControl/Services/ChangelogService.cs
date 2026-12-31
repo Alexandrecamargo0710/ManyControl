@@ -40,40 +40,45 @@ public class ChangelogService
         PropertyNameCaseInsensitive = true
     };
 
-    private readonly object _lock = new();
+    private readonly SemaphoreSlim _loadLock = new(1, 1);
     private List<VersaoInfo>? _historicoCache;
 
-    public VersaoInfo GetVersaoAtual()
+    public async Task<VersaoInfo> GetVersaoAtualAsync()
     {
-        var historico = GetHistorico();
+        var historico = await GetHistoricoAsync();
         return historico.FirstOrDefault(v => v.IsAtual) ?? historico[0];
     }
 
-    public List<VersaoInfo> GetHistorico()
+    public async Task<List<VersaoInfo>> GetHistoricoAsync()
     {
         if (_historicoCache is not null)
         {
             return _historicoCache;
         }
 
-        lock (_lock)
+        await _loadLock.WaitAsync();
+        try
         {
             if (_historicoCache is not null)
             {
                 return _historicoCache;
             }
 
-            _historicoCache = CarregarDoPacote();
+            _historicoCache = await CarregarDoPacoteAsync();
             return _historicoCache;
+        }
+        finally
+        {
+            _loadLock.Release();
         }
     }
 
-    private static List<VersaoInfo> CarregarDoPacote()
+    private static async Task<List<VersaoInfo>> CarregarDoPacoteAsync()
     {
         try
         {
-            using var stream = FileSystem.OpenAppPackageFileAsync(ChangelogAssetName).GetAwaiter().GetResult();
-            var versoes = JsonSerializer.Deserialize<List<VersaoInfo>>(stream, JsonOptions);
+            await using var stream = await FileSystem.OpenAppPackageFileAsync(ChangelogAssetName);
+            var versoes = await JsonSerializer.DeserializeAsync<List<VersaoInfo>>(stream, JsonOptions);
             if (versoes is { Count: > 0 })
             {
                 return versoes;
