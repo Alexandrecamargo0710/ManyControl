@@ -1,4 +1,6 @@
 ﻿using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -10,6 +12,7 @@ namespace ManyControl.ViewModels;
 public partial class ExtratoViewModel : ObservableObject
 {
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+    private const string PrefResumoCategoriasMinimizado = "extrato_resumo_categorias_minimizado";
 
     private readonly FinanceService _financeService;
     private readonly IDialogService _dialogService;
@@ -66,6 +69,15 @@ public partial class ExtratoViewModel : ObservableObject
     public partial bool IsFiltroPagas { get; set; }
 
     [ObservableProperty]
+    public partial string OrdenacaoValor { get; set; } = "Padrao";
+
+    [ObservableProperty]
+    public partial bool IsOrdenacaoMenorValor { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsOrdenacaoMaiorValor { get; set; }
+
+    [ObservableProperty]
     public partial string TextoPesquisa { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -86,13 +98,31 @@ public partial class ExtratoViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsCarregando { get; set; }
 
-    [ObservableProperty] public partial ObservableCollection<TransacaoItemViewModel> Transacoes { get; set; } = new();
+    [ObservableProperty] public partial BatchObservableCollection<TransacaoItemViewModel> Transacoes { get; set; } = new();
 
     // Resumo e Filtro por Categoria
-    [ObservableProperty] public partial ObservableCollection<ResumoCategoriaItemViewModel> ResumoCategoriasDespesas { get; set; } = new();
+    [ObservableProperty] public partial ObservableCollection<ResumoCategoriaItemViewModel> ResumoCategoriasAtual { get; set; } = new();
+
+    [ObservableProperty]
+    public partial string TipoResumoCategorias { get; set; } = "Despesa";
+
+    [ObservableProperty]
+    public partial bool IsResumoDespesas { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool IsResumoReceitas { get; set; }
 
     [ObservableProperty]
     public partial bool HasResumoCategorias { get; set; }
+
+    [ObservableProperty]
+    public partial string MensagemResumoVazio { get; set; } = "Nenhuma despesa registrada neste mês.";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsResumoCategoriasExpandido))]
+    public partial bool IsResumoCategoriasMinimizado { get; set; }
+
+    public bool IsResumoCategoriasExpandido => !IsResumoCategoriasMinimizado;
 
     [ObservableProperty] public partial ObservableCollection<CategoriaFiltroOption> CategoriasFiltro { get; set; } = new([CategoriaFiltroOption.Todas, CategoriaFiltroOption.SemCategoria]);
 
@@ -162,12 +192,15 @@ public partial class ExtratoViewModel : ObservableObject
         decimal SaldoMes,
         double ProporcaoDespesas,
         string ProporcaoTexto,
-        List<ResumoCategoriaItemViewModel> ResumoCategorias,
+        List<ResumoCategoriaItemViewModel> ResumoCategoriasDespesas,
+        List<ResumoCategoriaItemViewModel> ResumoCategoriasReceitas,
         List<TransacaoItemViewModel> TodosItens);
 
     private Guid? _editingId;
     private string _editingTipo = string.Empty;
     private List<TransacaoItemViewModel> _todasTransacoesMes = new();
+    private List<ResumoCategoriaItemViewModel> _resumoCategoriasDespesas = new();
+    private List<ResumoCategoriaItemViewModel> _resumoCategoriasReceitas = new();
     private readonly Dictionary<(int Ano, int Mes), ExtratoMesCache> _cacheMeses = new();
     private Dictionary<Guid, string> _categoriasPorId = new();
     private List<CategoriaOption> _categoriasReceita = [CategoriaOption.SemCategoria];
@@ -192,6 +225,7 @@ public partial class ExtratoViewModel : ObservableObject
         _financeService = financeService;
         _dialogService = dialogService;
         IsDarkTheme = Preferences.Get("app_theme", "Dark") != "Light";
+        IsResumoCategoriasMinimizado = Preferences.Get(PrefResumoCategoriasMinimizado, false);
         AtualizarTextoMes();
     }
 
@@ -301,15 +335,18 @@ public partial class ExtratoViewModel : ObservableObject
 
             decimal totalReceitasRecebidas = 0m;
             decimal totalReceitasPendentes = 0m;
+            decimal totalReceitasAtivas = 0m;
             decimal totalDespesas = 0m;
             decimal totalDespesasPagas = 0m;
             decimal totalDespesasPendentes = 0m;
 
             var todosItens = new List<TransacaoItemViewModel>(receitas.Count + despesas.Count);
             var despesasPorCategoria = new Dictionary<Guid, decimal>();
+            var receitasPorCategoria = new Dictionary<Guid, decimal>();
 
             foreach (var r in receitas)
             {
+                totalReceitasAtivas += r.Valor;
                 if (r.Recebida)
                 {
                     totalReceitasRecebidas += r.Valor;
@@ -326,6 +363,11 @@ public partial class ExtratoViewModel : ObservableObject
                     categoriaIdEfetiva = r.CategoriaId.Value;
                     categoriaNome = nomeCat;
                 }
+
+                var chaveResumo = categoriaIdEfetiva ?? Guid.Empty;
+                receitasPorCategoria[chaveResumo] = receitasPorCategoria.TryGetValue(chaveResumo, out var acumulado)
+                    ? acumulado + r.Valor
+                    : r.Valor;
 
                 todosItens.Add(new TransacaoItemViewModel
                 {
@@ -414,26 +456,8 @@ public partial class ExtratoViewModel : ObservableObject
                 proporcaoTexto = "Nenhuma movimentação registrada no mês";
             }
 
-            var resumoCategorias = new List<ResumoCategoriaItemViewModel>(despesasPorCategoria.Count);
-            foreach (var kvp in despesasPorCategoria.OrderByDescending(x => x.Value))
-            {
-                var isSemCategoria = kvp.Key == Guid.Empty;
-                var nomeCategoria = isSemCategoria
-                    ? "Sem categoria"
-                    : (_categoriasPorId.TryGetValue(kvp.Key, out var n) ? n : "Sem categoria");
-                var percentual = totalDespesas > 0 ? Math.Clamp((double)(kvp.Value / totalDespesas), 0.0, 1.0) : 0.0;
-
-                resumoCategorias.Add(new ResumoCategoriaItemViewModel
-                {
-                    CategoriaId = isSemCategoria ? null : kvp.Key,
-                    IsSemCategoria = isSemCategoria,
-                    Nome = nomeCategoria,
-                    Total = kvp.Value,
-                    ValorTexto = kvp.Value.ToString("C", PtBr),
-                    Percentual = percentual,
-                    PercentualTexto = $"{percentual:P0}"
-                });
-            }
+            var resumoCategoriasDespesas = ConstruirResumoCategorias(despesasPorCategoria, totalDespesas, isReceita: false);
+            var resumoCategoriasReceitas = ConstruirResumoCategorias(receitasPorCategoria, totalReceitasAtivas, isReceita: true);
 
             var ordenados = todosItens
                 .OrderByDescending(x => x.Data)
@@ -449,7 +473,8 @@ public partial class ExtratoViewModel : ObservableObject
                 saldoMes,
                 proporcaoDespesas,
                 proporcaoTexto,
-                resumoCategorias,
+                resumoCategoriasDespesas,
+                resumoCategoriasReceitas,
                 ordenados);
 
             _cacheMeses[(ano, mes)] = mesCache;
@@ -464,6 +489,36 @@ public partial class ExtratoViewModel : ObservableObject
         }
     }
 
+    private List<ResumoCategoriaItemViewModel> ConstruirResumoCategorias(
+        Dictionary<Guid, decimal> totaisPorCategoria,
+        decimal totalGeral,
+        bool isReceita)
+    {
+        var resultado = new List<ResumoCategoriaItemViewModel>(totaisPorCategoria.Count);
+        foreach (var kvp in totaisPorCategoria.OrderByDescending(x => x.Value))
+        {
+            var isSemCategoria = kvp.Key == Guid.Empty;
+            var nomeCategoria = isSemCategoria
+                ? "Sem categoria"
+                : (_categoriasPorId.TryGetValue(kvp.Key, out var n) ? n : "Sem categoria");
+            var percentual = totalGeral > 0 ? Math.Clamp((double)(kvp.Value / totalGeral), 0.0, 1.0) : 0.0;
+
+            resultado.Add(new ResumoCategoriaItemViewModel
+            {
+                CategoriaId = isSemCategoria ? null : kvp.Key,
+                IsSemCategoria = isSemCategoria,
+                IsReceita = isReceita,
+                Nome = nomeCategoria,
+                Total = kvp.Value,
+                ValorTexto = kvp.Value.ToString("C", PtBr),
+                Percentual = percentual,
+                PercentualTexto = $"{percentual:P0}"
+            });
+        }
+
+        return resultado;
+    }
+
     private void AplicarCacheMes(ExtratoMesCache cache, long versaoAtual, int ano, int mes)
     {
         TotalReceitasMes = cache.TotalReceitasMes;
@@ -474,9 +529,9 @@ public partial class ExtratoViewModel : ObservableObject
         SaldoMes = cache.SaldoMes;
         ProporcaoDespesas = cache.ProporcaoDespesas;
         ProporcaoTexto = cache.ProporcaoTexto;
-        ResumoCategoriasDespesas = new ObservableCollection<ResumoCategoriaItemViewModel>(cache.ResumoCategorias);
-        HasResumoCategorias = cache.ResumoCategorias.Count > 0;
-        AtualizarSelecaoResumoCategorias();
+        _resumoCategoriasDespesas = cache.ResumoCategoriasDespesas;
+        _resumoCategoriasReceitas = cache.ResumoCategoriasReceitas;
+        AtualizarResumoCategoriasExibido();
 
         _todasTransacoesMes = cache.TodosItens;
         _ultimaVersaoCarregada = versaoAtual;
@@ -484,6 +539,42 @@ public partial class ExtratoViewModel : ObservableObject
         _ultimoMesCarregado = mes;
 
         AplicarFiltros();
+    }
+
+    private void AtualizarResumoCategoriasExibido()
+    {
+        var lista = IsResumoReceitas ? _resumoCategoriasReceitas : _resumoCategoriasDespesas;
+        ResumoCategoriasAtual = new ObservableCollection<ResumoCategoriaItemViewModel>(lista);
+        HasResumoCategorias = lista.Count > 0;
+        MensagemResumoVazio = IsResumoReceitas
+            ? "Nenhuma receita registrada neste mês."
+            : "Nenhuma despesa registrada neste mês.";
+        AtualizarSelecaoResumoCategorias();
+    }
+
+    [RelayCommand]
+    public void SelecionarTipoResumoCategorias(string? tipo)
+    {
+        var novoTipo = string.Equals(tipo, "Receita", StringComparison.OrdinalIgnoreCase)
+            ? "Receita"
+            : "Despesa";
+
+        if (TipoResumoCategorias == novoTipo)
+        {
+            return;
+        }
+
+        TipoResumoCategorias = novoTipo;
+        IsResumoReceitas = novoTipo == "Receita";
+        IsResumoDespesas = !IsResumoReceitas;
+        AtualizarResumoCategoriasExibido();
+    }
+
+    [RelayCommand]
+    public void AlternarMinimizarResumoCategorias()
+    {
+        IsResumoCategoriasMinimizado = !IsResumoCategoriasMinimizado;
+        Preferences.Set(PrefResumoCategoriasMinimizado, IsResumoCategoriasMinimizado);
     }
 
     private void AtualizarCacheCategorias(List<Categoria> categoriasAtivas, long versaoAtual)
@@ -562,7 +653,7 @@ public partial class ExtratoViewModel : ObservableObject
     private void AtualizarSelecaoResumoCategorias()
     {
         var filtro = CategoriaFiltroSelecionada;
-        foreach (var item in ResumoCategoriasDespesas)
+        foreach (var item in ResumoCategoriasAtual)
         {
             if (filtro is null || filtro.IsTodas)
             {
@@ -807,6 +898,15 @@ public partial class ExtratoViewModel : ObservableObject
             }
         }
 
+        if (OrdenacaoValor == "MenorValor")
+        {
+            filtrados.Sort(CompararPorMenorValor);
+        }
+        else if (OrdenacaoValor == "MaiorValor")
+        {
+            filtrados.Sort(CompararPorMaiorValor);
+        }
+
         SincronizarTransacoesInPlace(filtrados);
         TotalTransacoesMes = filtrados.Count;
         MensagemListaVazia = string.IsNullOrEmpty(termo) && !TemFiltroCategoriaAtivo
@@ -815,43 +915,61 @@ public partial class ExtratoViewModel : ObservableObject
         IsListaVazia = filtrados.Count == 0;
     }
 
+    private static int CompararPorMenorValor(TransacaoItemViewModel a, TransacaoItemViewModel b)
+    {
+        var cmp = a.Valor.CompareTo(b.Valor);
+        if (cmp != 0)
+        {
+            return cmp;
+        }
+
+        cmp = b.Data.CompareTo(a.Data);
+        if (cmp != 0)
+        {
+            return cmp;
+        }
+
+        return string.Compare(b.Descricao, a.Descricao, StringComparison.Ordinal);
+    }
+
+    private static int CompararPorMaiorValor(TransacaoItemViewModel a, TransacaoItemViewModel b)
+    {
+        var cmp = b.Valor.CompareTo(a.Valor);
+        if (cmp != 0)
+        {
+            return cmp;
+        }
+
+        cmp = b.Data.CompareTo(a.Data);
+        if (cmp != 0)
+        {
+            return cmp;
+        }
+
+        return string.Compare(b.Descricao, a.Descricao, StringComparison.Ordinal);
+    }
+
     private void SincronizarTransacoesInPlace(List<TransacaoItemViewModel> desejados)
     {
-        var desejadosSet = new HashSet<TransacaoItemViewModel>(desejados);
-
-        for (int i = Transacoes.Count - 1; i >= 0; i--)
+        if (Transacoes.Count == desejados.Count)
         {
-            if (!desejadosSet.Contains(Transacoes[i]))
+            var identica = true;
+            for (int i = 0; i < desejados.Count; i++)
             {
-                Transacoes.RemoveAt(i);
+                if (!ReferenceEquals(Transacoes[i], desejados[i]))
+                {
+                    identica = false;
+                    break;
+                }
+            }
+
+            if (identica)
+            {
+                return;
             }
         }
 
-        for (int i = 0; i < desejados.Count; i++)
-        {
-            var item = desejados[i];
-            if (i < Transacoes.Count)
-            {
-                if (ReferenceEquals(Transacoes[i], item))
-                {
-                    continue;
-                }
-
-                var existingIndex = Transacoes.IndexOf(item);
-                if (existingIndex >= 0)
-                {
-                    Transacoes.Move(existingIndex, i);
-                }
-                else
-                {
-                    Transacoes.Insert(i, item);
-                }
-            }
-            else
-            {
-                Transacoes.Add(item);
-            }
-        }
+        Transacoes.ReplaceAll(desejados);
     }
 
     [RelayCommand]
@@ -891,6 +1009,26 @@ public partial class ExtratoViewModel : ObservableObject
         IsFiltroPendentes = tipo == "Pendentes";
         IsFiltroAtrasadas = tipo == "Atrasadas";
         IsFiltroPagas = tipo == "Pagas";
+        AplicarFiltros();
+    }
+
+    [RelayCommand]
+    public void AlternarOrdenacaoValor(string? direcao)
+    {
+        var destino = string.Equals(OrdenacaoValor, direcao, StringComparison.Ordinal) ||
+                      direcao is not ("MenorValor" or "MaiorValor")
+            ? "Padrao"
+            : direcao;
+
+        if (string.Equals(OrdenacaoValor, destino, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        CancelarDebouncePesquisa();
+        OrdenacaoValor = destino;
+        IsOrdenacaoMenorValor = destino == "MenorValor";
+        IsOrdenacaoMaiorValor = destino == "MaiorValor";
         AplicarFiltros();
     }
 
@@ -990,7 +1128,8 @@ public partial class ExtratoViewModel : ObservableObject
             SaldoMes,
             ProporcaoDespesas,
             ProporcaoTexto,
-            ResumoCategoriasDespesas.ToList(),
+            _resumoCategoriasDespesas,
+            _resumoCategoriasReceitas,
             _todasTransacoesMes);
     }
 
@@ -1376,6 +1515,7 @@ public partial class ResumoCategoriaItemViewModel : ObservableObject
 {
     public Guid? CategoriaId { get; set; }
     public bool IsSemCategoria { get; set; }
+    public bool IsReceita { get; set; }
     public string Nome { get; set; } = string.Empty;
     public decimal Total { get; set; }
     public string ValorTexto { get; set; } = string.Empty;
@@ -1384,4 +1524,21 @@ public partial class ResumoCategoriaItemViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsSelecionada { get; set; }
+}
+
+public sealed class BatchObservableCollection<T> : ObservableCollection<T>
+{
+    public void ReplaceAll(IReadOnlyList<T> items)
+    {
+        CheckReentrancy();
+        Items.Clear();
+        for (int i = 0; i < items.Count; i++)
+        {
+            Items.Add(items[i]);
+        }
+
+        OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
+        OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
+        OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+    }
 }

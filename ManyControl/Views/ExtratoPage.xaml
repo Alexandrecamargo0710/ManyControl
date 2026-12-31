@@ -198,100 +198,198 @@
                     </VerticalStackLayout>
                 </Border>
 
-                <!-- Bloco Resumo: Despesas por categoria -->
+                <!-- Bloco Resumo: Despesas e Receitas por categoria -->
                 <Border Style="{StaticResource CardBorderStyle}" Padding="14,12">
                     <VerticalStackLayout Spacing="10">
-                        <Grid ColumnDefinitions="*,Auto" VerticalOptions="Center">
-                            <VerticalStackLayout Spacing="1" VerticalOptions="Center">
-                                <Label Text="Despesas por categoria"
-                                       FontSize="15"
-                                       FontAttributes="Bold"
-                                       TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" />
-                                <Label Text="Toque em uma categoria para filtrar o extrato"
-                                       FontSize="11"
-                                       IsVisible="{Binding HasResumoCategorias}"
-                                       TextColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}" />
-                            </VerticalStackLayout>
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" VerticalOptions="Center">
+                            <Border Grid.Column="0"
+                                    HorizontalOptions="Start"
+                                    VerticalOptions="Center"
+                                    StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#374151}"
+                                    BackgroundColor="{AppThemeBinding Light=#F1F5F9, Dark=#1F2937}"
+                                    Padding="2">
+                                <Border.StrokeShape>
+                                    <RoundRectangle CornerRadius="10" />
+                                </Border.StrokeShape>
+                                <HorizontalStackLayout Spacing="2">
+                                    <Button Text="Despesas"
+                                            HeightRequest="28"
+                                            Padding="10,0"
+                                            FontSize="11"
+                                            FontAttributes="Bold"
+                                            CornerRadius="8"
+                                            Command="{Binding SelecionarTipoResumoCategoriasCommand}"
+                                            CommandParameter="Despesa">
+                                        <Button.Triggers>
+                                            <DataTrigger TargetType="Button" Binding="{Binding IsResumoDespesas}" Value="True">
+                                                <Setter Property="BackgroundColor" Value="#DC2626" />
+                                                <Setter Property="TextColor" Value="White" />
+                                            </DataTrigger>
+                                            <DataTrigger TargetType="Button" Binding="{Binding IsResumoDespesas}" Value="False">
+                                                <Setter Property="BackgroundColor" Value="Transparent" />
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light=#475569, Dark=#D1D5DB}" />
+                                            </DataTrigger>
+                                        </Button.Triggers>
+                                    </Button>
+                                    <Button Text="Receitas"
+                                            HeightRequest="28"
+                                            Padding="10,0"
+                                            FontSize="11"
+                                            FontAttributes="Bold"
+                                            CornerRadius="8"
+                                            Command="{Binding SelecionarTipoResumoCategoriasCommand}"
+                                            CommandParameter="Receita">
+                                        <Button.Triggers>
+                                            <DataTrigger TargetType="Button" Binding="{Binding IsResumoReceitas}" Value="True">
+                                                <Setter Property="BackgroundColor" Value="#059669" />
+                                                <Setter Property="TextColor" Value="White" />
+                                            </DataTrigger>
+                                            <DataTrigger TargetType="Button" Binding="{Binding IsResumoReceitas}" Value="False">
+                                                <Setter Property="BackgroundColor" Value="Transparent" />
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light=#475569, Dark=#D1D5DB}" />
+                                            </DataTrigger>
+                                        </Button.Triggers>
+                                    </Button>
+                                </HorizontalStackLayout>
+                            </Border>
+
                             <Button Grid.Column="1"
                                     Text="Gerenciar"
                                     HeightRequest="32"
-                                    Padding="12,0"
+                                    Padding="10,0"
                                     FontSize="11"
                                     CornerRadius="8"
                                     BackgroundColor="{AppThemeBinding Light=#F1F5F9, Dark=#374151}"
                                     TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
                                     VerticalOptions="Center"
                                     Command="{Binding AbrirGerenciarCategoriasCommand}"
-                                    CommandParameter="Despesa" />
+                                    CommandParameter="{Binding TipoResumoCategorias}" />
+
+                            <Border Grid.Column="2"
+                                    WidthRequest="32"
+                                    HeightRequest="32"
+                                    StrokeThickness="0"
+                                    BackgroundColor="{AppThemeBinding Light=#F1F5F9, Dark=#1F2937}"
+                                    VerticalOptions="Center">
+                                <Border.StrokeShape>
+                                    <RoundRectangle CornerRadius="8" />
+                                </Border.StrokeShape>
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding AlternarMinimizarResumoCategoriasCommand}" />
+                                </Border.GestureRecognizers>
+                                <Path Data="M6 9 L12 15 L18 9"
+                                      Stroke="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}"
+                                      StrokeThickness="2"
+                                      StrokeLineCap="Round"
+                                      StrokeLineJoin="Round"
+                                      Aspect="Uniform"
+                                      WidthRequest="14"
+                                      HeightRequest="14"
+                                      HorizontalOptions="Center"
+                                      VerticalOptions="Center">
+                                    <Path.Triggers>
+                                        <DataTrigger TargetType="Path" Binding="{Binding IsResumoCategoriasMinimizado}" Value="False">
+                                            <Setter Property="Rotation" Value="180" />
+                                        </DataTrigger>
+                                        <DataTrigger TargetType="Path" Binding="{Binding IsResumoCategoriasMinimizado}" Value="True">
+                                            <Setter Property="Rotation" Value="0" />
+                                        </DataTrigger>
+                                    </Path.Triggers>
+                                </Path>
+                            </Border>
                         </Grid>
 
-                        <Label Text="Nenhuma despesa registrada neste mês."
-                               FontSize="12"
-                               TextColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}">
-                            <Label.Triggers>
-                                <DataTrigger TargetType="Label" Binding="{Binding HasResumoCategorias}" Value="True">
-                                    <Setter Property="IsVisible" Value="False" />
-                                </DataTrigger>
-                                <DataTrigger TargetType="Label" Binding="{Binding HasResumoCategorias}" Value="False">
-                                    <Setter Property="IsVisible" Value="True" />
-                                </DataTrigger>
-                            </Label.Triggers>
-                        </Label>
+                        <VerticalStackLayout Spacing="8" IsVisible="{Binding IsResumoCategoriasExpandido}">
+                            <Label Text="Toque em uma categoria para filtrar o extrato"
+                                   FontSize="11"
+                                   IsVisible="{Binding HasResumoCategorias}"
+                                   TextColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}" />
 
-                        <VerticalStackLayout IsVisible="{Binding HasResumoCategorias}"
-                                             BindableLayout.ItemsSource="{Binding ResumoCategoriasDespesas}"
-                                             Spacing="8">
-                            <BindableLayout.ItemTemplate>
-                                <DataTemplate x:DataType="vm:ResumoCategoriaItemViewModel">
-                                    <Border StrokeThickness="1"
-                                            Padding="10,8">
-                                        <Border.StrokeShape>
-                                            <RoundRectangle CornerRadius="10" />
-                                        </Border.StrokeShape>
-                                        <Border.Triggers>
-                                            <DataTrigger TargetType="Border" Binding="{Binding IsSelecionada}" Value="True">
-                                                <Setter Property="Stroke" Value="#0284C7" />
-                                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#E0F2FE, Dark=#0C4A6E}" />
-                                            </DataTrigger>
-                                            <DataTrigger TargetType="Border" Binding="{Binding IsSelecionada}" Value="False">
-                                                <Setter Property="Stroke" Value="{AppThemeBinding Light=#E2E8F0, Dark=#374151}" />
-                                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
-                                            </DataTrigger>
-                                        </Border.Triggers>
-                                        <Border.GestureRecognizers>
-                                            <TapGestureRecognizer Command="{Binding Source={x:Reference ExtratoPageRoot}, Path=ViewModel.SelecionarCategoriaResumoCommand, x:DataType=views:ExtratoPage}"
-                                                                  CommandParameter="{Binding .}" />
-                                        </Border.GestureRecognizers>
-                                        <VerticalStackLayout Spacing="4">
-                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" VerticalOptions="Center">
-                                                <Label Grid.Column="0"
-                                                       Text="{Binding Nome}"
-                                                       FontSize="13"
-                                                       FontAttributes="Bold"
-                                                       LineBreakMode="TailTruncation"
-                                                       TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
-                                                       VerticalOptions="Center" />
-                                                <Label Grid.Column="1"
-                                                       Text="{Binding ValorTexto}"
-                                                       FontSize="13"
-                                                       FontAttributes="Bold"
-                                                       TextColor="{AppThemeBinding Light=#DC2626, Dark=#F87171}"
-                                                       VerticalOptions="Center" />
-                                                <Label Grid.Column="2"
-                                                       Text="{Binding PercentualTexto}"
-                                                       FontSize="12"
-                                                       FontAttributes="Bold"
-                                                       TextColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}"
-                                                       VerticalOptions="Center" />
-                                            </Grid>
-                                            <ProgressBar Progress="{Binding Percentual}"
-                                                         ProgressColor="#0284C7"
-                                                         BackgroundColor="{AppThemeBinding Light=#E2E8F0, Dark=#374151}"
-                                                         HeightRequest="5" />
-                                        </VerticalStackLayout>
-                                    </Border>
-                                </DataTemplate>
-                            </BindableLayout.ItemTemplate>
+                            <Label Text="{Binding MensagemResumoVazio}"
+                                   FontSize="12"
+                                   TextColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding HasResumoCategorias}" Value="True">
+                                        <Setter Property="IsVisible" Value="False" />
+                                    </DataTrigger>
+                                    <DataTrigger TargetType="Label" Binding="{Binding HasResumoCategorias}" Value="False">
+                                        <Setter Property="IsVisible" Value="True" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+
+                            <VerticalStackLayout IsVisible="{Binding HasResumoCategorias}"
+                                                 BindableLayout.ItemsSource="{Binding ResumoCategoriasAtual}"
+                                                 Spacing="8">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ResumoCategoriaItemViewModel">
+                                        <Border StrokeThickness="1"
+                                                Padding="10,8">
+                                            <Border.StrokeShape>
+                                                <RoundRectangle CornerRadius="10" />
+                                            </Border.StrokeShape>
+                                            <Border.Triggers>
+                                                <DataTrigger TargetType="Border" Binding="{Binding IsSelecionada}" Value="True">
+                                                    <Setter Property="Stroke" Value="#0284C7" />
+                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#E0F2FE, Dark=#0C4A6E}" />
+                                                </DataTrigger>
+                                                <DataTrigger TargetType="Border" Binding="{Binding IsSelecionada}" Value="False">
+                                                    <Setter Property="Stroke" Value="{AppThemeBinding Light=#E2E8F0, Dark=#374151}" />
+                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
+                                                </DataTrigger>
+                                            </Border.Triggers>
+                                            <Border.GestureRecognizers>
+                                                <TapGestureRecognizer Command="{Binding Source={x:Reference ExtratoPageRoot}, Path=ViewModel.SelecionarCategoriaResumoCommand, x:DataType=views:ExtratoPage}"
+                                                                      CommandParameter="{Binding .}" />
+                                            </Border.GestureRecognizers>
+                                            <VerticalStackLayout Spacing="4">
+                                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" VerticalOptions="Center">
+                                                    <Label Grid.Column="0"
+                                                           Text="{Binding Nome}"
+                                                           FontSize="13"
+                                                           FontAttributes="Bold"
+                                                           LineBreakMode="TailTruncation"
+                                                           TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
+                                                           VerticalOptions="Center" />
+                                                    <Label Grid.Column="1"
+                                                           Text="{Binding ValorTexto}"
+                                                           FontSize="13"
+                                                           FontAttributes="Bold"
+                                                           VerticalOptions="Center">
+                                                        <Label.Triggers>
+                                                            <DataTrigger TargetType="Label" Binding="{Binding IsReceita}" Value="True">
+                                                                <Setter Property="TextColor" Value="{AppThemeBinding Light=#059669, Dark=#34D399}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger TargetType="Label" Binding="{Binding IsReceita}" Value="False">
+                                                                <Setter Property="TextColor" Value="{AppThemeBinding Light=#DC2626, Dark=#F87171}" />
+                                                            </DataTrigger>
+                                                        </Label.Triggers>
+                                                    </Label>
+                                                    <Label Grid.Column="2"
+                                                           Text="{Binding PercentualTexto}"
+                                                           FontSize="12"
+                                                           FontAttributes="Bold"
+                                                           TextColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}"
+                                                           VerticalOptions="Center" />
+                                                </Grid>
+                                                <ProgressBar Progress="{Binding Percentual}"
+                                                             BackgroundColor="{AppThemeBinding Light=#E2E8F0, Dark=#374151}"
+                                                             HeightRequest="5">
+                                                    <ProgressBar.Triggers>
+                                                        <DataTrigger TargetType="ProgressBar" Binding="{Binding IsReceita}" Value="True">
+                                                            <Setter Property="ProgressColor" Value="#059669" />
+                                                        </DataTrigger>
+                                                        <DataTrigger TargetType="ProgressBar" Binding="{Binding IsReceita}" Value="False">
+                                                            <Setter Property="ProgressColor" Value="#0284C7" />
+                                                        </DataTrigger>
+                                                    </ProgressBar.Triggers>
+                                                </ProgressBar>
+                                            </VerticalStackLayout>
+                                        </Border>
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
                         </VerticalStackLayout>
                     </VerticalStackLayout>
                 </Border>
@@ -481,6 +579,55 @@
                     </Button>
                 </FlexLayout>
 
+                <!-- Ordenação por Valor (Opcional) -->
+                <FlexLayout Wrap="Wrap" JustifyContent="Start" AlignItems="Center">
+                    <Label Text="Ordenar:"
+                           FontSize="12"
+                           TextColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}"
+                           Margin="2,0,8,4"
+                           VerticalOptions="Center" />
+
+                    <Button Text="↑ Menor valor"
+                            HeightRequest="34"
+                            Padding="12,0"
+                            FontSize="12"
+                            Margin="0,0,6,4"
+                            CornerRadius="8"
+                            Command="{Binding AlternarOrdenacaoValorCommand}"
+                            CommandParameter="MenorValor">
+                        <Button.Triggers>
+                            <DataTrigger TargetType="Button" Binding="{Binding IsOrdenacaoMenorValor}" Value="True">
+                                <Setter Property="BackgroundColor" Value="#0284C7" />
+                                <Setter Property="TextColor" Value="White" />
+                            </DataTrigger>
+                            <DataTrigger TargetType="Button" Binding="{Binding IsOrdenacaoMenorValor}" Value="False">
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#F1F5F9, Dark=#374151}" />
+                                <Setter Property="TextColor" Value="{AppThemeBinding Light=#475569, Dark=#D1D5DB}" />
+                            </DataTrigger>
+                        </Button.Triggers>
+                    </Button>
+
+                    <Button Text="↓ Maior valor"
+                            HeightRequest="34"
+                            Padding="12,0"
+                            FontSize="12"
+                            Margin="0,0,0,4"
+                            CornerRadius="8"
+                            Command="{Binding AlternarOrdenacaoValorCommand}"
+                            CommandParameter="MaiorValor">
+                        <Button.Triggers>
+                            <DataTrigger TargetType="Button" Binding="{Binding IsOrdenacaoMaiorValor}" Value="True">
+                                <Setter Property="BackgroundColor" Value="#0284C7" />
+                                <Setter Property="TextColor" Value="White" />
+                            </DataTrigger>
+                            <DataTrigger TargetType="Button" Binding="{Binding IsOrdenacaoMaiorValor}" Value="False">
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#F1F5F9, Dark=#374151}" />
+                                <Setter Property="TextColor" Value="{AppThemeBinding Light=#475569, Dark=#D1D5DB}" />
+                            </DataTrigger>
+                        </Button.Triggers>
+                    </Button>
+                </FlexLayout>
+
                 <!-- Filtro por Categoria -->
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" VerticalOptions="Center">
                     <Picker Grid.Column="0"
@@ -527,10 +674,10 @@
 
             <CollectionView.ItemTemplate>
                 <DataTemplate x:DataType="vm:TransacaoItemViewModel">
-                    <Border Style="{StaticResource CardBorderStyle}"
-                            Margin="20,0,20,8"
-                            Padding="14,12"
-                            BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1F2937}">
+                    <Grid Padding="20,0,20,8">
+                        <Border Style="{StaticResource CardBorderStyle}"
+                                Padding="14,12"
+                                BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1F2937}">
                                     <VerticalStackLayout Spacing="8">
                                         <!-- Linha 1: Badges + Descrição e Valor em destaque -->
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" VerticalOptions="Center">
@@ -666,7 +813,8 @@
                                         </HorizontalStackLayout>
                                     </VerticalStackLayout>
                                 </Border>
-                            </DataTemplate>
+                    </Grid>
+                </DataTemplate>
             </CollectionView.ItemTemplate>
 
             <CollectionView.Footer>
