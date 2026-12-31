@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using ManyControl.ViewModels;
 
 namespace ManyControl.Views;
@@ -12,7 +13,18 @@ public partial class ExtratoPage : ContentPage
     {
         InitializeComponent();
         BindingContext = _viewModel = viewModel;
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         ConfigurarEntradaPesquisaSemBorda();
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ExtratoViewModel.IsCategoriasModalVisible) &&
+            _viewModel.IsCategoriasModalVisible &&
+            CategoriasModalHost.Content is null)
+        {
+            CategoriasModalHost.Content = new CategoriasModalView(_viewModel.GetOrCreateCategoriasModalViewModel());
+        }
     }
 
     private void ConfigurarEntradaPesquisaSemBorda()

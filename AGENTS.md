@@ -4,12 +4,13 @@ Estas regras estão sempre ativas em todas as conversas deste repositório, incl
 
 ## 1. Guardião Automático das Especificações (`openspec/specs/`)
 
-Antes de editar qualquer lógica C# ou comportamento XAML que envolva regras de negócio, cálculos, banco SQLite, autenticação, sincronização ou atualizações, **leia obrigatoriamente** a especificação oficial correspondente:
+Antes de editar qualquer lógica C# ou comportamento XAML que envolva regras de negócio, cálculos, banco SQLite, autenticação, sincronização ou atualizações, **leia obrigatoriamente** a especificação oficial correspondente em `openspec/specs/` (considere sempre todos os arquivos presentes nessa pasta, mesmo que novas specs sejam adicionadas):
 
-- `openspec/specs/despesas-e-parcelas/spec.md` — Cadastro avulso/repetido (`GrupoId`), status de pagamento, edição inteligente e exclusão lógica (*tombstone*).
-- `openspec/specs/receitas-e-balanco/spec.md` — Receitas recebidas vs. a receber, cálculo do Balanço do Mês, consultas por intervalo indexado, limite `Take(6)` no Início e filtros do Extrato.
+- `openspec/specs/despesas-e-parcelas/spec.md` — Cadastro avulso/repetido (`GrupoId`), status de pagamento, alertas de vencimento, edição inteligente e exclusão lógica (*tombstone*).
+- `openspec/specs/receitas-e-balanco/spec.md` — Receitas avulsas/repetidas, recebidas vs. a receber, cálculo do Balanço do Mês, consultas por intervalo indexado, limite `Take(6)` no Início, pesquisa, resumo por categoria e filtros do Extrato.
+- `openspec/specs/categorias-personalizadas/spec.md` — Seleção opcional de categoria nos lançamentos e gerenciamento (criação, renomeação e exclusão lógica com validação de duplicidade).
 - `openspec/specs/sincronizacao-e-contas/spec.md` — SQLite `WAL` + categorias padrão, OAuth Google (`prompt=select_account consent`), merge *Last-Write-Wins*, backups locais, desconexão segura e isolamento `Debug`/`Release`.
-- `openspec/specs/atualizacao-e-configuracoes/spec.md` — Auto-update via GitHub Releases (`.exe` / `.apk`), persistência de tema Claro/Escuro e histórico de versões.
+- `openspec/specs/atualizacao-e-configuracoes/spec.md` — Auto-update via GitHub Releases (`.exe` / `.apk`), persistência de tema Claro/Escuro e histórico de versões (`changelog.json`).
 
 ## 2. Protocolo quando uma "Correção Pequena" Afetar uma Regra
 
@@ -21,6 +22,16 @@ Se o usuário pedir uma alteração rápida direto no chat (sem acionar o OpenSp
    - **(a)** Resolver o ajuste sem quebrar a regra atual;
    - **(b)** Aplicar a mudança e já atualizar a spec correspondente (rodando `openspec validate --specs --strict`); ou
    - **(c)** Abrir uma proposta estruturada pelo OpenSpec (`openspec-propose`).
+
+## 2.1. Blindagem Contra Spec Drift (Regras Mortas ou Desatualizadas)
+
+Para evitar que `openspec/specs/` ou o próprio `AGENTS.md` fiquem desatualizados em relação ao código real:
+
+- **Conferência na Leitura (Dívida Pré-Existente):** Sempre que ler uma spec e o código correspondente para trabalhar em uma área, verifique se existe qualquer regra morta, nome obsoleto ou divergência já presente entre o código atual e a spec. Se encontrar, avise o usuário imediatamente antes de prosseguir.
+- **Auditoria Obrigatória no Fechamento (Diff da Branch):** Antes de solicitar autorização para `git commit` ou `git merge`, compare o diff completo da branch (contra `develop` ou `main`, não apenas alterações não versionadas) com as specs de `openspec/specs/` relacionadas aos domínios alterados (e confira se alguma spec foi criada/removida para manter a Seção 1 atualizada), declarando explicitamente na resposta:
+  - *"Auditoria de Specs: nenhum impacto encontrado"*, ou
+  - A lista exata de arquivos/trechos de `openspec/specs/` (ou `AGENTS.md`) que precisam ser atualizados.
+- **Specs Focadas em Comportamento:** Ao criar ou editar specs, priorize regras de negócio e contratos observáveis (chaves de `Preferences`, caminhos de isolamento `Debug`/`Release`, formatos de arquivo/sync), evitando citar nomes internos de classes ou métodos que possam mudar em refatorações.
 
 ## 3. Padrão de Branches e Fluxo Git (Modelo em 2 Trilhas)
 
@@ -42,7 +53,7 @@ Nenhum código novo deve ser desenvolvido diretamente em `main` ou `develop`. An
 
 - **Commits, Merges e Releases:** Nunca execute `git commit`, `git merge`, `git tag`, `git push` ou exclusão de branches sem autorização explícita do usuário.
 - **Isolamento `#if DEBUG`:** Nunca remova ou enfraqueça o isolamento entre `Debug` (`manycontrol-teste.db`, `google-drive-token-teste`, `manycontrol-teste.json`, `ManyControl-Teste`) e `Release`.
-- **Repositório Público (Zero Dados Sensíveis):** Nunca inclua chaves de API, OAuth Client IDs/Secrets, tokens, e-mails pessoais, caminhos locais da máquina do usuário ou registros financeiros reais em arquivos versionados ou documentos de `openspec/`.
+- **Repositório Público (Zero Dados Sensíveis):** Nunca inclua chaves de API, OAuth Client IDs/Secrets, tokens, arquivos `.keystore`/`.jks`, senhas de assinatura, e-mails pessoais, caminhos locais da máquina do usuário ou registros financeiros reais em arquivos versionados ou documentos de `openspec/`.
 
 ## 5. Protocolo de Publicação e Releases no GitHub
 
@@ -79,4 +90,6 @@ Em **toda** feature, correção ou refatoração no ManyControl, a IA deve prior
   - Nunca bloqueie a UI thread com rede, I/O de disco ou consultas pesadas; tarefas secundárias (sync, leitura de conta, checagem de update) devem rodar em segundo plano sem travar `OnAppearing`.
   - Prefira atualizações incrementais em memória ao alterar o status de um item, evitando reconstruir toda a lista de cards quando desnecessário.
   - Use *Compiled Bindings* (`x:DataType`) e `x:Reference` dentro de `DataTemplate` (evitando `RelativeSource AncestorType`) e aplique *lazy load* em modais ou conteúdos pesados que iniciam ocultos.
+  - **Responsividade e Zero Sobreposição (Android/Windows):** Nunca coloque `Label` de texto dinâmico (descrição, título) dentro de `HorizontalStackLayout` em coluna `*` — use `Grid` (`Auto,*,Auto`) com `LineBreakMode="TailTruncation"` ou `WordWrap`. Em cards com metadados/tags + botões de ação, mantenha tags em `FlexLayout Wrap="Wrap"` e botões em linha dedicada para não colidirem em telas estreitas.
+  - **Teclado Virtual (Android):** Preserve `AdjustResize` para que telas com busca ou formulários continuem roláveis com o teclado aberto.
 - **Revisão Obrigatória:** Ao propor designs e ao concluir implementações, avalie explicitamente o impacto em performance (consultas SQLite, alocações em loops/digitação e reconstruções de UI) e evite qualquer regressão de fluidez.

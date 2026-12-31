@@ -50,6 +50,8 @@ GoogleSecrets.cs
 credentials.json
 client_secret*.json
 secrets.json
+*.keystore
+*.jks
 .env
 .env.local
 

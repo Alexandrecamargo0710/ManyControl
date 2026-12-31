@@ -194,12 +194,75 @@
                     </Border>
                 </Grid>
 
+                <!-- Banner Condicional de Alertas de Vencimento -->
+                <Border Style="{StaticResource CardBorderStyle}"
+                        IsVisible="{Binding HasAlertaVencimentos}"
+                        Padding="14,12">
+                    <Border.Triggers>
+                        <DataTrigger TargetType="Border" Binding="{Binding HasDespesasAtrasadas}" Value="True">
+                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#FEF2F2, Dark=#450A0A}" />
+                            <Setter Property="Stroke" Value="{AppThemeBinding Light=#FCA5A5, Dark=#991B1B}" />
+                        </DataTrigger>
+                        <DataTrigger TargetType="Border" Binding="{Binding HasDespesasAtrasadas}" Value="False">
+                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#FFFBEB, Dark=#451A03}" />
+                            <Setter Property="Stroke" Value="{AppThemeBinding Light=#FCD34D, Dark=#92400E}" />
+                        </DataTrigger>
+                    </Border.Triggers>
+                    <VerticalStackLayout Spacing="2">
+                        <Label Text="{Binding AlertaVencimentosTitulo}" FontSize="14" FontAttributes="Bold">
+                            <Label.Triggers>
+                                <DataTrigger TargetType="Label" Binding="{Binding HasDespesasAtrasadas}" Value="True">
+                                    <Setter Property="TextColor" Value="{AppThemeBinding Light=#B91C1C, Dark=#FCA5A5}" />
+                                </DataTrigger>
+                                <DataTrigger TargetType="Label" Binding="{Binding HasDespesasAtrasadas}" Value="False">
+                                    <Setter Property="TextColor" Value="{AppThemeBinding Light=#B45309, Dark=#FCD34D}" />
+                                </DataTrigger>
+                            </Label.Triggers>
+                        </Label>
+                        <Label Text="{Binding AlertaVencimentosDetalhe}"
+                               FontSize="12"
+                               TextColor="{AppThemeBinding Light=#475569, Dark=#E5E7EB}" />
+                    </VerticalStackLayout>
+                </Border>
+
                 <Border Style="{StaticResource CardBorderStyle}" BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#111827}">
                     <VerticalStackLayout Spacing="12">
                         <Label Text="Adicionar receita" TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" FontSize="20" FontAttributes="Bold" />
                         <Entry Text="{Binding ReceitaDescricao}" Placeholder="Descrição" TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" PlaceholderColor="{AppThemeBinding Light=#94A3B8, Dark=#9CA3AF}" BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
                         <Entry Text="{Binding ReceitaValor}" Placeholder="Valor" Keyboard="Numeric" TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" PlaceholderColor="{AppThemeBinding Light=#94A3B8, Dark=#9CA3AF}" BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <Picker Grid.Column="0"
+                                    Title="Categoria (opcional)"
+                                    ItemsSource="{Binding CategoriasReceita}"
+                                    SelectedItem="{Binding ReceitaCategoriaSelecionada}"
+                                    TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
+                                    TitleColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}"
+                                    BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
+                            <Button Grid.Column="1"
+                                    Text="Gerenciar"
+                                    HeightRequest="40"
+                                    Padding="12,0"
+                                    FontSize="12"
+                                    CornerRadius="8"
+                                    BackgroundColor="{AppThemeBinding Light=#F1F5F9, Dark=#374151}"
+                                    TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
+                                    VerticalOptions="Center"
+                                    Command="{Binding AbrirGerenciarCategoriasCommand}"
+                                    CommandParameter="Receita" />
+                        </Grid>
                         <DatePicker Date="{Binding ReceitaData}" TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
+                        <VerticalStackLayout Spacing="4">
+                            <Grid ColumnDefinitions="48,Auto" ColumnSpacing="4" HorizontalOptions="Start" VerticalOptions="Center">
+                                <Switch IsToggled="{Binding ReceitaRecorrente}" Grid.Column="0" WidthRequest="48" MaximumWidthRequest="48" HorizontalOptions="Start" VerticalOptions="Center" />
+                                <Label Grid.Column="1" Text="Repetir nos próximos meses?" TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" VerticalOptions="Center" HorizontalOptions="Start" Margin="0" Padding="0" />
+                            </Grid>
+                            <Label Text="Ative para gerar esta receita automaticamente nos meses futuros" FontSize="12" TextColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}" />
+
+                            <VerticalStackLayout IsVisible="{Binding ReceitaRecorrente}" Spacing="4" Margin="0,8,0,0">
+                                <Label Text="{Binding ReceitaRepetirMeses, StringFormat='Repetir por {0} meses'}" FontSize="14" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" />
+                                <Stepper Minimum="2" Maximum="120" Increment="1" Value="{Binding ReceitaRepetirMeses}" HorizontalOptions="Start" />
+                            </VerticalStackLayout>
+                        </VerticalStackLayout>
                         <VerticalStackLayout Spacing="4">
                             <Grid ColumnDefinitions="48,Auto" ColumnSpacing="4" HorizontalOptions="Start" VerticalOptions="Center">
                                 <Switch IsToggled="{Binding ReceitaRecebida}" Grid.Column="0" WidthRequest="48" MaximumWidthRequest="48" HorizontalOptions="Start" VerticalOptions="Center" />
@@ -219,6 +282,26 @@
                         <Label Text="Adicionar despesa" TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" FontSize="20" FontAttributes="Bold" />
                         <Entry Text="{Binding DespesaDescricao}" Placeholder="Descrição" TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" PlaceholderColor="{AppThemeBinding Light=#94A3B8, Dark=#9CA3AF}" BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
                         <Entry Text="{Binding DespesaValor}" Placeholder="Valor" Keyboard="Numeric" TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" PlaceholderColor="{AppThemeBinding Light=#94A3B8, Dark=#9CA3AF}" BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <Picker Grid.Column="0"
+                                    Title="Categoria (opcional)"
+                                    ItemsSource="{Binding CategoriasDespesa}"
+                                    SelectedItem="{Binding DespesaCategoriaSelecionada}"
+                                    TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
+                                    TitleColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}"
+                                    BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
+                            <Button Grid.Column="1"
+                                    Text="Gerenciar"
+                                    HeightRequest="40"
+                                    Padding="12,0"
+                                    FontSize="12"
+                                    CornerRadius="8"
+                                    BackgroundColor="{AppThemeBinding Light=#F1F5F9, Dark=#374151}"
+                                    TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
+                                    VerticalOptions="Center"
+                                    Command="{Binding AbrirGerenciarCategoriasCommand}"
+                                    CommandParameter="Despesa" />
+                        </Grid>
                         <DatePicker Date="{Binding DespesaData}" TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
                         <DatePicker Date="{Binding DespesaVencimento}" TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
                         <VerticalStackLayout Spacing="4">
@@ -291,6 +374,20 @@
                                             <Grid ColumnDefinitions="*,Auto" VerticalOptions="Center">
                                                 <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
                                                     <Label Text="{Binding Vencimento, StringFormat='Venc.: {0:dd/MM/yyyy}'}" FontSize="12" TextColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}" VerticalOptions="Center" />
+                                                    <Border StrokeThickness="0"
+                                                            Padding="6,2"
+                                                            BackgroundColor="{Binding AlertaVencimentoFundo}"
+                                                            IsVisible="{Binding HasAlertaVencimento}"
+                                                            VerticalOptions="Center">
+                                                        <Border.StrokeShape>
+                                                            <RoundRectangle CornerRadius="6" />
+                                                        </Border.StrokeShape>
+                                                        <Label Text="{Binding AlertaVencimentoTexto}"
+                                                               TextColor="{Binding AlertaVencimentoCor}"
+                                                               FontSize="10"
+                                                               FontAttributes="Bold"
+                                                               VerticalOptions="Center" />
+                                                    </Border>
                                                     <Label Text="• Recorrente" FontSize="11" TextColor="#8B5CF6" IsVisible="{Binding Recorrente}" VerticalOptions="Center" />
                                                 </HorizontalStackLayout>
                                                 <HorizontalStackLayout Grid.Column="1" Spacing="6" VerticalOptions="Center">
@@ -320,29 +417,27 @@
                                             BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1F2937}"
                                             Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#374151}">
                                         <VerticalStackLayout Spacing="6">
-                                            <Grid ColumnDefinitions="*,Auto" VerticalOptions="Center">
-                                                <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
-                                                    <Border StrokeThickness="0" Padding="6,2" VerticalOptions="Center"
-                                                            BackgroundColor="{AppThemeBinding Light=#F1F5F9, Dark=#1F2937}">
-                                                        <Border.StrokeShape>
-                                                            <RoundRectangle CornerRadius="6" />
-                                                        </Border.StrokeShape>
-                                                        <Label FontSize="10" FontAttributes="Bold" VerticalOptions="Center">
-                                                            <Label.Triggers>
-                                                                <DataTrigger TargetType="Label" Binding="{Binding Recebida}" Value="True">
-                                                                    <Setter Property="Text" Value="✓ RECEBIDO" />
-                                                                    <Setter Property="TextColor" Value="#16A34A" />
-                                                                </DataTrigger>
-                                                                <DataTrigger TargetType="Label" Binding="{Binding Recebida}" Value="False">
-                                                                    <Setter Property="Text" Value="⏳ A RECEBER" />
-                                                                    <Setter Property="TextColor" Value="#D97706" />
-                                                                </DataTrigger>
-                                                            </Label.Triggers>
-                                                        </Label>
-                                                    </Border>
-                                                    <Label Text="{Binding Descricao}" TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" FontAttributes="Bold" FontSize="15" LineBreakMode="TailTruncation" VerticalOptions="Center" />
-                                                </HorizontalStackLayout>
-                                                <Label Grid.Column="1" Text="{Binding Valor, StringFormat='+ R$ {0:N2}'}" TextColor="{AppThemeBinding Light=#059669, Dark=#34D399}" FontSize="16" FontAttributes="Bold" VerticalOptions="Center" />
+                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" VerticalOptions="Center">
+                                                <Border Grid.Column="0" StrokeThickness="0" Padding="6,2" VerticalOptions="Center"
+                                                        BackgroundColor="{AppThemeBinding Light=#F1F5F9, Dark=#1F2937}">
+                                                    <Border.StrokeShape>
+                                                        <RoundRectangle CornerRadius="6" />
+                                                    </Border.StrokeShape>
+                                                    <Label FontSize="10" FontAttributes="Bold" VerticalOptions="Center">
+                                                        <Label.Triggers>
+                                                            <DataTrigger TargetType="Label" Binding="{Binding Recebida}" Value="True">
+                                                                <Setter Property="Text" Value="✓ RECEBIDO" />
+                                                                <Setter Property="TextColor" Value="#16A34A" />
+                                                            </DataTrigger>
+                                                            <DataTrigger TargetType="Label" Binding="{Binding Recebida}" Value="False">
+                                                                <Setter Property="Text" Value="⏳ A RECEBER" />
+                                                                <Setter Property="TextColor" Value="#D97706" />
+                                                            </DataTrigger>
+                                                        </Label.Triggers>
+                                                    </Label>
+                                                </Border>
+                                                <Label Grid.Column="1" Text="{Binding Descricao}" TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" FontAttributes="Bold" FontSize="15" LineBreakMode="TailTruncation" VerticalOptions="Center" />
+                                                <Label Grid.Column="2" Text="{Binding Valor, StringFormat='+ R$ {0:N2}'}" TextColor="{AppThemeBinding Light=#059669, Dark=#34D399}" FontSize="16" FontAttributes="Bold" VerticalOptions="Center" />
                                             </Grid>
                                             <Grid ColumnDefinitions="*,Auto" VerticalOptions="Center">
                                                 <Label Text="{Binding Data, StringFormat='{0:dd/MM/yyyy}'}" FontSize="12" TextColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}" VerticalOptions="Center" />
@@ -383,6 +478,12 @@
 
                     <Entry Text="{Binding EditDescricao}" Placeholder="Descrição" />
                     <Entry Text="{Binding EditValor}" Placeholder="Valor" Keyboard="Numeric" />
+                    <Picker Title="Categoria (opcional)"
+                            ItemsSource="{Binding EditCategoriasDisponiveis}"
+                            SelectedItem="{Binding EditCategoriaSelecionada}"
+                            TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
+                            TitleColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}"
+                            BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}" />
                     <DatePicker Date="{Binding EditData}" />
 
                     <VerticalStackLayout IsVisible="{Binding IsEditReceitaRecebidaVisible}" Spacing="4">
@@ -409,6 +510,11 @@
                 </VerticalStackLayout>
             </Border>
         </Grid>
+
+        <!-- Host Lazy-Load do Modal de Gerenciar Categorias -->
+        <ContentView x:Name="CategoriasModalHost"
+                     IsVisible="{Binding IsCategoriasModalVisible}"
+                     ZIndex="20" />
 
         <!-- Overlay Bloqueante de Atualização em Tela Cheia -->
         <Grid IsVisible="{Binding IsDownloadingUpdate}"

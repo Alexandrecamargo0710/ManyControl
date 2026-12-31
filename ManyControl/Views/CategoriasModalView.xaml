@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:views="clr-namespace:ManyControl.Views"
+             xmlns:vm="clr-namespace:ManyControl.ViewModels"
+             xmlns:models="clr-namespace:ManyControl.Models"
+             x:Class="ManyControl.Views.CategoriasModalView"
+             x:Name="CategoriasModalRoot"
+             x:DataType="vm:CategoriasModalViewModel">
+
+    <Grid BackgroundColor="{AppThemeBinding Light=#80000000, Dark=#CC000000}"
+          InputTransparent="False"
+          Padding="20">
+        <Border BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#111827}"
+                Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#374151}"
+                StrokeThickness="1"
+                Padding="20"
+                MaximumWidthRequest="460"
+                HorizontalOptions="Center"
+                VerticalOptions="Center">
+            <Border.StrokeShape>
+                <RoundRectangle CornerRadius="20" />
+            </Border.StrokeShape>
+
+            <VerticalStackLayout Spacing="14">
+                <!-- Cabeçalho -->
+                <Grid ColumnDefinitions="*,Auto" VerticalOptions="Center">
+                    <VerticalStackLayout Spacing="2">
+                        <Label Text="Gerenciar Categorias"
+                               FontSize="19"
+                               FontAttributes="Bold"
+                               TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" />
+                        <Label Text="Crie, renomeie ou remova categorias personalizadas."
+                               FontSize="12"
+                               TextColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}" />
+                    </VerticalStackLayout>
+                    <Button Grid.Column="1"
+                            Text="✕"
+                            FontSize="14"
+                            FontAttributes="Bold"
+                            WidthRequest="36"
+                            HeightRequest="36"
+                            Padding="0"
+                            CornerRadius="18"
+                            BackgroundColor="{AppThemeBinding Light=#F1F5F9, Dark=#1F2937}"
+                            TextColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}"
+                            Command="{Binding FecharCommand}" />
+                </Grid>
+
+                <!-- Alternador Despesas / Receitas -->
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                    <Button Grid.Column="0"
+                            Text="Despesas"
+                            HeightRequest="38"
+                            FontSize="13"
+                            FontAttributes="Bold"
+                            CornerRadius="10"
+                            Command="{Binding SelecionarTipoCommand}"
+                            CommandParameter="Despesa">
+                        <Button.Triggers>
+                            <DataTrigger TargetType="Button" Binding="{Binding IsTipoDespesa}" Value="True">
+                                <Setter Property="BackgroundColor" Value="#DC2626" />
+                                <Setter Property="TextColor" Value="White" />
+                            </DataTrigger>
+                            <DataTrigger TargetType="Button" Binding="{Binding IsTipoDespesa}" Value="False">
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#F1F5F9, Dark=#1F2937}" />
+                                <Setter Property="TextColor" Value="{AppThemeBinding Light=#475569, Dark=#D1D5DB}" />
+                            </DataTrigger>
+                        </Button.Triggers>
+                    </Button>
+
+                    <Button Grid.Column="1"
+                            Text="Receitas"
+                            HeightRequest="38"
+                            FontSize="13"
+                            FontAttributes="Bold"
+                            CornerRadius="10"
+                            Command="{Binding SelecionarTipoCommand}"
+                            CommandParameter="Receita">
+                        <Button.Triggers>
+                            <DataTrigger TargetType="Button" Binding="{Binding IsTipoReceita}" Value="True">
+                                <Setter Property="BackgroundColor" Value="#059669" />
+                                <Setter Property="TextColor" Value="White" />
+                            </DataTrigger>
+                            <DataTrigger TargetType="Button" Binding="{Binding IsTipoReceita}" Value="False">
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#F1F5F9, Dark=#1F2937}" />
+                                <Setter Property="TextColor" Value="{AppThemeBinding Light=#475569, Dark=#D1D5DB}" />
+                            </DataTrigger>
+                        </Button.Triggers>
+                    </Button>
+                </Grid>
+
+                <!-- Nova categoria -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <Entry Grid.Column="0"
+                           Text="{Binding NovoNome}"
+                           Placeholder="Nome da nova categoria"
+                           TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
+                           PlaceholderColor="{AppThemeBinding Light=#94A3B8, Dark=#9CA3AF}"
+                           BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}"
+                           ReturnType="Done"
+                           ReturnCommand="{Binding AdicionarCategoriaCommand}" />
+                    <Button Grid.Column="1"
+                            Text="Adicionar"
+                            HeightRequest="42"
+                            Padding="14,0"
+                            FontSize="13"
+                            FontAttributes="Bold"
+                            CornerRadius="10"
+                            BackgroundColor="#0284C7"
+                            TextColor="White"
+                            Command="{Binding AdicionarCategoriaCommand}" />
+                </Grid>
+
+                <!-- Lista de categorias -->
+                <ScrollView MaximumHeightRequest="320">
+                    <VerticalStackLayout Spacing="8">
+                        <Label Text="Nenhuma categoria cadastrada neste tipo."
+                               IsVisible="{Binding IsListaVazia}"
+                               FontSize="13"
+                               TextColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}"
+                               HorizontalTextAlignment="Center"
+                               Padding="16" />
+
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding CategoriasVisiveis}" Spacing="8">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="models:Categoria">
+                                    <Border Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#374151}"
+                                            StrokeThickness="1"
+                                            BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#1F2937}"
+                                            Padding="12,8">
+                                        <Border.StrokeShape>
+                                            <RoundRectangle CornerRadius="10" />
+                                        </Border.StrokeShape>
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" VerticalOptions="Center">
+                                            <Label Grid.Column="0"
+                                                   Text="{Binding Nome}"
+                                                   FontSize="14"
+                                                   FontAttributes="Bold"
+                                                   TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
+                                                   LineBreakMode="TailTruncation"
+                                                   VerticalOptions="Center" />
+                                            <HorizontalStackLayout Grid.Column="1" Spacing="6" VerticalOptions="Center">
+                                                <Button Text="Renomear"
+                                                        HeightRequest="30"
+                                                        Padding="10,0"
+                                                        FontSize="11"
+                                                        CornerRadius="6"
+                                                        BackgroundColor="#0284C7"
+                                                        TextColor="White"
+                                                        Command="{Binding Source={x:Reference CategoriasModalRoot}, Path=ViewModel.RenomearCategoriaCommand, x:DataType=views:CategoriasModalView}"
+                                                        CommandParameter="{Binding .}" />
+                                                <Button Text="Excluir"
+                                                        HeightRequest="30"
+                                                        Padding="10,0"
+                                                        FontSize="11"
+                                                        CornerRadius="6"
+                                                        BackgroundColor="#DC2626"
+                                                        TextColor="White"
+                                                        Command="{Binding Source={x:Reference CategoriasModalRoot}, Path=ViewModel.ExcluirCategoriaCommand, x:DataType=views:CategoriasModalView}"
+                                                        CommandParameter="{Binding .}" />
+                                            </HorizontalStackLayout>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </ScrollView>
+
+                <Button Text="Fechar"
+                        HeightRequest="42"
+                        CornerRadius="10"
+                        BackgroundColor="{AppThemeBinding Light=#F1F5F9, Dark=#374151}"
+                        TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
+                        Command="{Binding FecharCommand}" />
+            </VerticalStackLayout>
+        </Border>
+    </Grid>
+</ContentView>

@@ -60,6 +60,9 @@ public partial class ExtratoViewModel : ObservableObject
     public partial bool IsFiltroPendentes { get; set; }
 
     [ObservableProperty]
+    public partial bool IsFiltroAtrasadas { get; set; }
+
+    [ObservableProperty]
     public partial bool IsFiltroPagas { get; set; }
 
     [ObservableProperty]
@@ -85,9 +88,31 @@ public partial class ExtratoViewModel : ObservableObject
 
     [ObservableProperty] public partial ObservableCollection<TransacaoItemViewModel> Transacoes { get; set; } = new();
 
+    // Resumo e Filtro por Categoria
+    [ObservableProperty] public partial ObservableCollection<ResumoCategoriaItemViewModel> ResumoCategoriasDespesas { get; set; } = new();
+
+    [ObservableProperty]
+    public partial bool HasResumoCategorias { get; set; }
+
+    [ObservableProperty] public partial ObservableCollection<CategoriaFiltroOption> CategoriasFiltro { get; set; } = new([CategoriaFiltroOption.Todas, CategoriaFiltroOption.SemCategoria]);
+
+    [ObservableProperty]
+    public partial CategoriaFiltroOption? CategoriaFiltroSelecionada { get; set; } = CategoriaFiltroOption.Todas;
+
+    [ObservableProperty]
+    public partial bool TemFiltroCategoriaAtivo { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsCategoriasModalVisible { get; set; }
+
     // Modal de Edição
     [ObservableProperty]
     public partial bool IsEditModalVisible { get; set; }
+
+    [ObservableProperty] public partial ObservableCollection<CategoriaOption> EditCategoriasDisponiveis { get; set; } = new([CategoriaOption.SemCategoria]);
+
+    [ObservableProperty]
+    public partial CategoriaOption? EditCategoriaSelecionada { get; set; } = CategoriaOption.SemCategoria;
 
     [ObservableProperty]
     public partial string EditModalTitle { get; set; } = "Editar";
@@ -137,13 +162,21 @@ public partial class ExtratoViewModel : ObservableObject
         decimal SaldoMes,
         double ProporcaoDespesas,
         string ProporcaoTexto,
+        List<ResumoCategoriaItemViewModel> ResumoCategorias,
         List<TransacaoItemViewModel> TodosItens);
 
     private Guid? _editingId;
     private string _editingTipo = string.Empty;
     private List<TransacaoItemViewModel> _todasTransacoesMes = new();
     private readonly Dictionary<(int Ano, int Mes), ExtratoMesCache> _cacheMeses = new();
+    private Dictionary<Guid, string> _categoriasPorId = new();
+    private List<CategoriaOption> _categoriasReceita = [CategoriaOption.SemCategoria];
+    private List<CategoriaOption> _categoriasDespesa = [CategoriaOption.SemCategoria];
     private long _versaoCacheMeses = -1;
+    private long _versaoCategoriasCarregadas = -1;
+    private bool _atualizandoFiltroCategoria;
+    private CategoriasModalViewModel? _categoriasModalViewModel;
+    private DateTime _ultimaDataReferenciaHoje = DateTime.Today;
     private CancellationTokenSource? _carregarMesCts;
     private CancellationTokenSource? _pesquisaDebounceCts;
     private string _ultimoTermoNormalizado = string.Empty;
@@ -200,6 +233,14 @@ public partial class ExtratoViewModel : ObservableObject
         var ano = MesReferencia.Year;
         var mes = MesReferencia.Month;
         var versaoAtual = _financeService.DataVersion;
+        var hoje = DateTime.Today;
+
+        if (_ultimaDataReferenciaHoje != hoje)
+        {
+            _ultimaDataReferenciaHoje = hoje;
+            _cacheMeses.Clear();
+            _ultimaVersaoCarregada = -1;
+        }
 
         if (_ultimaVersaoCarregada == versaoAtual &&
             _ultimoAnoCarregado == ano &&
@@ -232,21 +273,126 @@ public partial class ExtratoViewModel : ObservableObject
         {
             var receitasTask = _financeService.GetReceitasPorMesAsync(ano, mes);
             var despesasTask = _financeService.GetDespesasPorMesAsync(ano, mes);
-            await Task.WhenAll(receitasTask, despesasTask);
+            Task<List<Categoria>>? categoriasTask = _versaoCategoriasCarregadas != versaoAtual
+                ? _financeService.GetCategoriasAsync()
+                : null;
+
+            if (categoriasTask is not null)
+            {
+                await Task.WhenAll(receitasTask, despesasTask, categoriasTask);
+            }
+            else
+            {
+                await Task.WhenAll(receitasTask, despesasTask);
+            }
 
             if (token.IsCancellationRequested)
             {
                 return;
             }
 
+            if (categoriasTask is not null)
+            {
+                AtualizarCacheCategorias(await categoriasTask, versaoAtual);
+            }
+
             var receitas = await receitasTask;
             var despesas = await despesasTask;
 
-            var totalReceitasRecebidas = receitas.Where(r => r.Recebida).Sum(r => r.Valor);
-            var totalReceitasPendentes = receitas.Where(r => !r.Recebida).Sum(r => r.Valor);
-            var totalDespesas = despesas.Sum(d => d.Valor);
-            var totalDespesasPagas = despesas.Where(d => d.Paga).Sum(d => d.Valor);
-            var totalDespesasPendentes = despesas.Where(d => !d.Paga).Sum(d => d.Valor);
+            decimal totalReceitasRecebidas = 0m;
+            decimal totalReceitasPendentes = 0m;
+            decimal totalDespesas = 0m;
+            decimal totalDespesasPagas = 0m;
+            decimal totalDespesasPendentes = 0m;
+
+            var todosItens = new List<TransacaoItemViewModel>(receitas.Count + despesas.Count);
+            var despesasPorCategoria = new Dictionary<Guid, decimal>();
+
+            foreach (var r in receitas)
+            {
+                if (r.Recebida)
+                {
+                    totalReceitasRecebidas += r.Valor;
+                }
+                else
+                {
+                    totalReceitasPendentes += r.Valor;
+                }
+
+                Guid? categoriaIdEfetiva = null;
+                string categoriaNome = "Sem categoria";
+                if (r.CategoriaId.HasValue && _categoriasPorId.TryGetValue(r.CategoriaId.Value, out var nomeCat))
+                {
+                    categoriaIdEfetiva = r.CategoriaId.Value;
+                    categoriaNome = nomeCat;
+                }
+
+                todosItens.Add(new TransacaoItemViewModel
+                {
+                    Id = r.Id,
+                    Tipo = "Receita",
+                    Descricao = r.Descricao,
+                    Valor = r.Valor,
+                    Data = r.Data,
+                    Vencimento = null,
+                    CategoriaId = categoriaIdEfetiva,
+                    CategoriaNome = categoriaNome,
+                    Recorrente = false,
+                    Paga = false,
+                    Recebida = r.Recebida,
+                    ValorTexto = $"+ {r.Valor.ToString("C", PtBr)}",
+                    ValorCor = r.Recebida ? "#10B981" : "#FBBF24",
+                    TipoBadge = r.Recebida ? "✓ Recebida" : "⏳ A receber",
+                    TipoBadgeCor = r.Recebida ? "#064E3B" : "#78350F",
+                    ReceitaOriginal = r
+                });
+            }
+
+            foreach (var d in despesas)
+            {
+                totalDespesas += d.Valor;
+                if (d.Paga)
+                {
+                    totalDespesasPagas += d.Valor;
+                }
+                else
+                {
+                    totalDespesasPendentes += d.Valor;
+                }
+
+                Guid? categoriaIdEfetiva = null;
+                string categoriaNome = "Sem categoria";
+                if (d.CategoriaId.HasValue && _categoriasPorId.TryGetValue(d.CategoriaId.Value, out var nomeCat))
+                {
+                    categoriaIdEfetiva = d.CategoriaId.Value;
+                    categoriaNome = nomeCat;
+                }
+
+                var chaveResumo = categoriaIdEfetiva ?? Guid.Empty;
+                despesasPorCategoria[chaveResumo] = despesasPorCategoria.TryGetValue(chaveResumo, out var acumulado)
+                    ? acumulado + d.Valor
+                    : d.Valor;
+
+                todosItens.Add(new TransacaoItemViewModel
+                {
+                    Id = d.Id,
+                    Tipo = "Despesa",
+                    Descricao = d.Descricao,
+                    Valor = d.Valor,
+                    Data = d.Data,
+                    Vencimento = d.Vencimento,
+                    CategoriaId = categoriaIdEfetiva,
+                    CategoriaNome = categoriaNome,
+                    Recorrente = d.Recorrente,
+                    Paga = d.Paga,
+                    ValorTexto = $"- {d.Valor.ToString("C", PtBr)}",
+                    ValorCor = "#EF4444",
+                    TipoBadge = d.Recorrente ? "Recorrente" : "Despesa",
+                    TipoBadgeCor = d.Recorrente ? "#4C1D95" : "#7F1D1D",
+                    DespesaOriginal = d
+                });
+            }
+
             var saldoMes = totalReceitasRecebidas - totalDespesas;
 
             double proporcaoDespesas;
@@ -268,46 +414,24 @@ public partial class ExtratoViewModel : ObservableObject
                 proporcaoTexto = "Nenhuma movimentação registrada no mês";
             }
 
-            var todosItens = new List<TransacaoItemViewModel>(receitas.Count + despesas.Count);
-
-            foreach (var r in receitas)
+            var resumoCategorias = new List<ResumoCategoriaItemViewModel>(despesasPorCategoria.Count);
+            foreach (var kvp in despesasPorCategoria.OrderByDescending(x => x.Value))
             {
-                todosItens.Add(new TransacaoItemViewModel
-                {
-                    Id = r.Id,
-                    Tipo = "Receita",
-                    Descricao = r.Descricao,
-                    Valor = r.Valor,
-                    Data = r.Data,
-                    Vencimento = null,
-                    Recorrente = false,
-                    Paga = false,
-                    Recebida = r.Recebida,
-                    ValorTexto = $"+ {r.Valor.ToString("C", PtBr)}",
-                    ValorCor = r.Recebida ? "#10B981" : "#FBBF24",
-                    TipoBadge = r.Recebida ? "✓ Recebida" : "⏳ A receber",
-                    TipoBadgeCor = r.Recebida ? "#064E3B" : "#78350F",
-                    ReceitaOriginal = r
-                });
-            }
+                var isSemCategoria = kvp.Key == Guid.Empty;
+                var nomeCategoria = isSemCategoria
+                    ? "Sem categoria"
+                    : (_categoriasPorId.TryGetValue(kvp.Key, out var n) ? n : "Sem categoria");
+                var percentual = totalDespesas > 0 ? Math.Clamp((double)(kvp.Value / totalDespesas), 0.0, 1.0) : 0.0;
 
-            foreach (var d in despesas)
-            {
-                todosItens.Add(new TransacaoItemViewModel
+                resumoCategorias.Add(new ResumoCategoriaItemViewModel
                 {
-                    Id = d.Id,
-                    Tipo = "Despesa",
-                    Descricao = d.Descricao,
-                    Valor = d.Valor,
-                    Data = d.Data,
-                    Vencimento = d.Vencimento,
-                    Recorrente = d.Recorrente,
-                    Paga = d.Paga,
-                    ValorTexto = $"- {d.Valor.ToString("C", PtBr)}",
-                    ValorCor = "#EF4444",
-                    TipoBadge = d.Recorrente ? "Recorrente" : "Despesa",
-                    TipoBadgeCor = d.Recorrente ? "#4C1D95" : "#7F1D1D",
-                    DespesaOriginal = d
+                    CategoriaId = isSemCategoria ? null : kvp.Key,
+                    IsSemCategoria = isSemCategoria,
+                    Nome = nomeCategoria,
+                    Total = kvp.Value,
+                    ValorTexto = kvp.Value.ToString("C", PtBr),
+                    Percentual = percentual,
+                    PercentualTexto = $"{percentual:P0}"
                 });
             }
 
@@ -325,6 +449,7 @@ public partial class ExtratoViewModel : ObservableObject
                 saldoMes,
                 proporcaoDespesas,
                 proporcaoTexto,
+                resumoCategorias,
                 ordenados);
 
             _cacheMeses[(ano, mes)] = mesCache;
@@ -349,6 +474,9 @@ public partial class ExtratoViewModel : ObservableObject
         SaldoMes = cache.SaldoMes;
         ProporcaoDespesas = cache.ProporcaoDespesas;
         ProporcaoTexto = cache.ProporcaoTexto;
+        ResumoCategoriasDespesas = new ObservableCollection<ResumoCategoriaItemViewModel>(cache.ResumoCategorias);
+        HasResumoCategorias = cache.ResumoCategorias.Count > 0;
+        AtualizarSelecaoResumoCategorias();
 
         _todasTransacoesMes = cache.TodosItens;
         _ultimaVersaoCarregada = versaoAtual;
@@ -356,6 +484,150 @@ public partial class ExtratoViewModel : ObservableObject
         _ultimoMesCarregado = mes;
 
         AplicarFiltros();
+    }
+
+    private void AtualizarCacheCategorias(List<Categoria> categoriasAtivas, long versaoAtual)
+    {
+        var dicionario = new Dictionary<Guid, string>(categoriasAtivas.Count);
+        var opcoesReceita = new List<CategoriaOption> { CategoriaOption.SemCategoria };
+        var opcoesDespesa = new List<CategoriaOption> { CategoriaOption.SemCategoria };
+        var opcoesFiltro = new List<CategoriaFiltroOption>
+        {
+            CategoriaFiltroOption.Todas,
+            CategoriaFiltroOption.SemCategoria
+        };
+
+        foreach (var cat in categoriasAtivas)
+        {
+            dicionario[cat.Id] = cat.Nome;
+
+            if (string.Equals(cat.Tipo, "Receita", StringComparison.OrdinalIgnoreCase))
+            {
+                opcoesReceita.Add(new CategoriaOption(cat.Id, cat.Nome));
+            }
+            else if (string.Equals(cat.Tipo, "Despesa", StringComparison.OrdinalIgnoreCase))
+            {
+                opcoesDespesa.Add(new CategoriaOption(cat.Id, cat.Nome));
+            }
+
+            opcoesFiltro.Add(new CategoriaFiltroOption(cat.Id, false, cat.Nome));
+        }
+
+        _categoriasPorId = dicionario;
+        _categoriasReceita = opcoesReceita;
+        _categoriasDespesa = opcoesDespesa;
+
+        var filtroAnterior = CategoriaFiltroSelecionada;
+        _atualizandoFiltroCategoria = true;
+        try
+        {
+            CategoriasFiltro = new ObservableCollection<CategoriaFiltroOption>(opcoesFiltro);
+
+            if (filtroAnterior is null || filtroAnterior.IsTodas)
+            {
+                CategoriaFiltroSelecionada = opcoesFiltro[0];
+            }
+            else if (filtroAnterior.ApenasSemCategoria)
+            {
+                CategoriaFiltroSelecionada = opcoesFiltro[1];
+            }
+            else
+            {
+                CategoriaFiltroSelecionada = opcoesFiltro.FirstOrDefault(c => c.CategoriaId == filtroAnterior.CategoriaId)
+                    ?? opcoesFiltro[0];
+            }
+
+            TemFiltroCategoriaAtivo = CategoriaFiltroSelecionada is not null && !CategoriaFiltroSelecionada.IsTodas;
+        }
+        finally
+        {
+            _atualizandoFiltroCategoria = false;
+        }
+
+        _versaoCategoriasCarregadas = versaoAtual;
+    }
+
+    partial void OnCategoriaFiltroSelecionadaChanged(CategoriaFiltroOption? value)
+    {
+        TemFiltroCategoriaAtivo = value is not null && !value.IsTodas;
+        AtualizarSelecaoResumoCategorias();
+
+        if (!_atualizandoFiltroCategoria)
+        {
+            CancelarDebouncePesquisa();
+            AplicarFiltros();
+        }
+    }
+
+    private void AtualizarSelecaoResumoCategorias()
+    {
+        var filtro = CategoriaFiltroSelecionada;
+        foreach (var item in ResumoCategoriasDespesas)
+        {
+            if (filtro is null || filtro.IsTodas)
+            {
+                item.IsSelecionada = false;
+            }
+            else if (filtro.ApenasSemCategoria)
+            {
+                item.IsSelecionada = item.IsSemCategoria;
+            }
+            else
+            {
+                item.IsSelecionada = !item.IsSemCategoria && item.CategoriaId == filtro.CategoriaId;
+            }
+        }
+    }
+
+    [RelayCommand]
+    public void SelecionarCategoriaResumo(ResumoCategoriaItemViewModel? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        if (item.IsSelecionada)
+        {
+            LimparFiltroCategoria();
+            return;
+        }
+
+        CategoriaFiltroOption? destino = item.IsSemCategoria
+            ? CategoriasFiltro.FirstOrDefault(c => c.ApenasSemCategoria)
+            : CategoriasFiltro.FirstOrDefault(c => c.CategoriaId == item.CategoriaId);
+
+        if (destino is not null)
+        {
+            CategoriaFiltroSelecionada = destino;
+        }
+    }
+
+    [RelayCommand]
+    public void LimparFiltroCategoria()
+    {
+        var todas = CategoriasFiltro.FirstOrDefault(c => c.IsTodas) ?? CategoriaFiltroOption.Todas;
+        CategoriaFiltroSelecionada = todas;
+    }
+
+    public CategoriasModalViewModel GetOrCreateCategoriasModalViewModel()
+    {
+        if (_categoriasModalViewModel is null)
+        {
+            _categoriasModalViewModel = new CategoriasModalViewModel(_financeService, _dialogService);
+            _categoriasModalViewModel.CategoriasAlteradas += async () => await CarregarMesAsync();
+            _categoriasModalViewModel.FecharSolicitado += () => IsCategoriasModalVisible = false;
+        }
+
+        return _categoriasModalViewModel;
+    }
+
+    [RelayCommand]
+    public async Task AbrirGerenciarCategoriasAsync(string? tipo)
+    {
+        var modalVm = GetOrCreateCategoriasModalViewModel();
+        await modalVm.CarregarAsync(string.IsNullOrWhiteSpace(tipo) ? "Despesa" : tipo);
+        IsCategoriasModalVisible = true;
     }
 
     private void RecalcularResumoDoCache()
@@ -470,18 +742,36 @@ public partial class ExtratoViewModel : ObservableObject
         }
     }
 
-    private static bool EstaVisivelNoFiltro(TransacaoItemViewModel item, string filtroTipo, string termo)
+    private static bool EstaVisivelNoFiltro(TransacaoItemViewModel item, string filtroTipo, string termo, CategoriaFiltroOption? filtroCategoria)
     {
         var passaTipo = filtroTipo switch
         {
             "Receitas" => item.IsReceita,
             "Despesas" => item.IsDespesa,
             "Pendentes" => item.IsDespesa && !item.Paga,
+            "Atrasadas" => item.IsDespesa && item.IsAtrasada,
             "Pagas" => item.IsDespesa && item.Paga,
             _ => true
         };
 
-        return passaTipo && CorrespondePesquisa(item.Descricao, termo);
+        if (!passaTipo)
+        {
+            return false;
+        }
+
+        if (filtroCategoria is not null && !filtroCategoria.IsTodas)
+        {
+            var passaCategoria = filtroCategoria.ApenasSemCategoria
+                ? !item.CategoriaId.HasValue
+                : item.CategoriaId == filtroCategoria.CategoriaId;
+
+            if (!passaCategoria)
+            {
+                return false;
+            }
+        }
+
+        return CorrespondePesquisa(item.Descricao, termo);
     }
 
     private static bool CorrespondePesquisa(string? descricao, string termo)
@@ -508,9 +798,10 @@ public partial class ExtratoViewModel : ObservableObject
         _ultimoTermoNormalizado = termo;
 
         var filtrados = new List<TransacaoItemViewModel>(_todasTransacoesMes.Count);
+        var filtroCategoria = CategoriaFiltroSelecionada;
         foreach (var item in _todasTransacoesMes)
         {
-            if (EstaVisivelNoFiltro(item, FiltroTipo, termo))
+            if (EstaVisivelNoFiltro(item, FiltroTipo, termo, filtroCategoria))
             {
                 filtrados.Add(item);
             }
@@ -518,9 +809,9 @@ public partial class ExtratoViewModel : ObservableObject
 
         SincronizarTransacoesInPlace(filtrados);
         TotalTransacoesMes = filtrados.Count;
-        MensagemListaVazia = string.IsNullOrEmpty(termo)
+        MensagemListaVazia = string.IsNullOrEmpty(termo) && !TemFiltroCategoriaAtivo
             ? "Nenhum lançamento encontrado neste mês."
-            : "Nenhum lançamento encontrado para a pesquisa neste mês.";
+            : "Nenhum lançamento encontrado para os filtros aplicados neste mês.";
         IsListaVazia = filtrados.Count == 0;
     }
 
@@ -598,6 +889,7 @@ public partial class ExtratoViewModel : ObservableObject
         IsFiltroReceitas = tipo == "Receitas";
         IsFiltroDespesas = tipo == "Despesas";
         IsFiltroPendentes = tipo == "Pendentes";
+        IsFiltroAtrasadas = tipo == "Atrasadas";
         IsFiltroPagas = tipo == "Pagas";
         AplicarFiltros();
     }
@@ -629,7 +921,7 @@ public partial class ExtratoViewModel : ObservableObject
 
                 RecalcularResumoDoCache();
                 AtualizarCacheMesAtual();
-                if (FiltroTipo is "Pendentes" or "Pagas")
+                if (FiltroTipo is "Pendentes" or "Atrasadas" or "Pagas")
                 {
                     AplicarFiltros();
                 }
@@ -654,7 +946,7 @@ public partial class ExtratoViewModel : ObservableObject
 
                 RecalcularResumoDoCache();
                 AtualizarCacheMesAtual();
-                if (FiltroTipo is "Pendentes" or "Pagas")
+                if (FiltroTipo is "Pendentes" or "Atrasadas" or "Pagas")
                 {
                     AplicarFiltros();
                 }
@@ -687,6 +979,7 @@ public partial class ExtratoViewModel : ObservableObject
         var novaVersao = _financeService.DataVersion;
         _ultimaVersaoCarregada = novaVersao;
         _versaoCacheMeses = novaVersao;
+        _versaoCategoriasCarregadas = novaVersao;
         _cacheMeses.Clear();
         _cacheMeses[(MesReferencia.Year, MesReferencia.Month)] = new ExtratoMesCache(
             TotalReceitasMes,
@@ -697,6 +990,7 @@ public partial class ExtratoViewModel : ObservableObject
             SaldoMes,
             ProporcaoDespesas,
             ProporcaoTexto,
+            ResumoCategoriasDespesas.ToList(),
             _todasTransacoesMes);
     }
 
@@ -725,6 +1019,7 @@ public partial class ExtratoViewModel : ObservableObject
             EditPaga = false;
             IsEditReceitaRecebidaVisible = true;
             EditReceitaRecebida = item.Recebida;
+            EditCategoriasDisponiveis = new ObservableCollection<CategoriaOption>(_categoriasReceita);
         }
         else
         {
@@ -737,7 +1032,12 @@ public partial class ExtratoViewModel : ObservableObject
             EditRecorrente = item.Recorrente;
             EditPaga = item.Paga;
             EditVencimento = item.Vencimento ?? item.Data;
+            EditCategoriasDisponiveis = new ObservableCollection<CategoriaOption>(_categoriasDespesa);
         }
+
+        EditCategoriaSelecionada = EditCategoriasDisponiveis.FirstOrDefault(c => c.Id == item.CategoriaId)
+            ?? EditCategoriasDisponiveis.FirstOrDefault()
+            ?? CategoriaOption.SemCategoria;
     }
 
     [RelayCommand]
@@ -761,7 +1061,18 @@ public partial class ExtratoViewModel : ObservableObject
 
         if (item.Tipo == "Receita")
         {
-            await _financeService.DeleteReceitaAsync(item.Id);
+            bool excluirFuturas = false;
+            var receita = item.ReceitaOriginal ?? await _financeService.GetReceitaAsync(item.Id);
+            if (receita != null && receita.GrupoId.HasValue)
+            {
+                excluirFuturas = await _dialogService.ShowConfirmationAsync(
+                    "Excluir parcelas futuras?",
+                    "Esta receita faz parte de um grupo. Deseja excluir APENAS esta receita ou também TODAS as parcelas futuras?",
+                    "Todas as futuras",
+                    "Apenas esta");
+            }
+
+            await _financeService.DeleteReceitaAsync(item.Id, excluirFuturas);
         }
         else
         {
@@ -809,13 +1120,25 @@ public partial class ExtratoViewModel : ObservableObject
 
         if (_editingTipo == "Receita")
         {
+            bool atualizarFuturas = false;
+            var receita = await _financeService.GetReceitaAsync(_editingId.Value);
+            if (receita != null && receita.GrupoId.HasValue)
+            {
+                atualizarFuturas = await _dialogService.ShowConfirmationAsync(
+                    "Atualizar parcelas futuras?",
+                    "Deseja aplicar essa alteração apenas a esta receita ou também a todas as parcelas futuras deste grupo?",
+                    "Também às futuras",
+                    "Apenas a esta");
+            }
+
             await _financeService.UpdateReceitaAsync(
                 _editingId.Value,
                 EditDescricao.Trim(),
                 valor,
                 EditData,
-                null,
-                EditReceitaRecebida);
+                EditCategoriaSelecionada?.Id,
+                EditReceitaRecebida,
+                atualizarFuturas);
         }
         else
         {
@@ -835,7 +1158,7 @@ public partial class ExtratoViewModel : ObservableObject
                 EditDescricao.Trim(),
                 valor,
                 EditData,
-                null,
+                EditCategoriaSelecionada?.Id,
                 EditVencimento,
                 atualizarFuturas,
                 EditPaga);
@@ -859,6 +1182,7 @@ public partial class ExtratoViewModel : ObservableObject
         EditPaga = false;
         EditVencimento = DateTime.Today;
         EditReceitaRecebida = true;
+        EditCategoriaSelecionada = CategoriaOption.SemCategoria;
         IsEditRecorrenteVisible = false;
         IsEditVencimentoVisible = false;
         IsEditPagaVisible = false;
@@ -960,6 +1284,9 @@ public partial class TransacaoItemViewModel : ObservableObject
     public DateTime Data { get; set; }
     public DateTime? Vencimento { get; set; }
     public bool HasVencimento => Vencimento.HasValue;
+    public Guid? CategoriaId { get; set; }
+    public string CategoriaNome { get; set; } = "Sem categoria";
+    public bool HasCategoria => CategoriaId.HasValue && !string.IsNullOrWhiteSpace(CategoriaNome);
     public bool Recorrente { get; set; }
 
     [ObservableProperty]
@@ -967,6 +1294,12 @@ public partial class TransacaoItemViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(StatusPagamentoCor))]
     [NotifyPropertyChangedFor(nameof(StatusPagamentoFundo))]
     [NotifyPropertyChangedFor(nameof(StatusPagamentoIcone))]
+    [NotifyPropertyChangedFor(nameof(IsAtrasada))]
+    [NotifyPropertyChangedFor(nameof(IsVencendoEmBreve))]
+    [NotifyPropertyChangedFor(nameof(HasAlertaVencimento))]
+    [NotifyPropertyChangedFor(nameof(AlertaVencimentoTexto))]
+    [NotifyPropertyChangedFor(nameof(AlertaVencimentoCor))]
+    [NotifyPropertyChangedFor(nameof(AlertaVencimentoFundo))]
     public partial bool Paga { get; set; }
 
     public bool IsDespesa => Tipo == "Despesa";
@@ -974,6 +1307,52 @@ public partial class TransacaoItemViewModel : ObservableObject
     public string StatusPagamentoCor => Paga ? "#34D399" : "#FBBF24";
     public string StatusPagamentoFundo => Paga ? "#064E3B" : "#451A03";
     public string StatusPagamentoIcone => Paga ? "✓" : "⏳";
+
+    public bool IsAtrasada => IsDespesa && !Paga && Vencimento.HasValue && Vencimento.Value.Date < DateTime.Today;
+
+    public bool IsVencendoEmBreve
+    {
+        get
+        {
+            if (!IsDespesa || Paga || !Vencimento.HasValue)
+            {
+                return false;
+            }
+
+            var hoje = DateTime.Today;
+            var venc = Vencimento.Value.Date;
+            return venc >= hoje && venc <= hoje.AddDays(3);
+        }
+    }
+
+    public bool HasAlertaVencimento => IsAtrasada || IsVencendoEmBreve;
+
+    public string AlertaVencimentoTexto
+    {
+        get
+        {
+            if (IsAtrasada)
+            {
+                return "⚠ ATRASADA";
+            }
+
+            if (IsVencendoEmBreve && Vencimento.HasValue)
+            {
+                var dias = (Vencimento.Value.Date - DateTime.Today).Days;
+                return dias switch
+                {
+                    0 => "⏰ VENCE HOJE",
+                    1 => "⏰ VENCE AMANHÃ",
+                    _ => $"⏰ VENCE EM {dias}D"
+                };
+            }
+
+            return string.Empty;
+        }
+    }
+
+    public string AlertaVencimentoCor => "#FFFFFF";
+    public string AlertaVencimentoFundo => IsAtrasada ? "#DC2626" : "#D97706";
 
     [ObservableProperty]
     public partial bool Recebida { get; set; } = true;
@@ -991,4 +1370,18 @@ public partial class TransacaoItemViewModel : ObservableObject
     public partial string TipoBadgeCor { get; set; } = "#374151";
     public Receita? ReceitaOriginal { get; set; }
     public Despesa? DespesaOriginal { get; set; }
+}
+
+public partial class ResumoCategoriaItemViewModel : ObservableObject
+{
+    public Guid? CategoriaId { get; set; }
+    public bool IsSemCategoria { get; set; }
+    public string Nome { get; set; } = string.Empty;
+    public decimal Total { get; set; }
+    public string ValorTexto { get; set; } = string.Empty;
+    public double Percentual { get; set; }
+    public string PercentualTexto { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool IsSelecionada { get; set; }
 }

@@ -7,11 +7,23 @@ namespace ManyControl.Services;
 public class FinanceService
 {
     private readonly IDbContextFactory<FinanceDbContext> _contextFactory;
+    private readonly DatabaseService _databaseService;
     private long _dataVersion;
 
-    public FinanceService(IDbContextFactory<FinanceDbContext> contextFactory)
+    public FinanceService(IDbContextFactory<FinanceDbContext> contextFactory, DatabaseService databaseService)
     {
         _contextFactory = contextFactory;
+        _databaseService = databaseService;
+    }
+
+    private async Task<FinanceDbContext> CreateContextAsync()
+    {
+        if (!_databaseService.IsInitialized)
+        {
+            await _databaseService.InitializeAsync();
+        }
+
+        return await _contextFactory.CreateDbContextAsync();
     }
 
     public long DataVersion => Interlocked.Read(ref _dataVersion);
@@ -20,7 +32,7 @@ public class FinanceService
 
     public async Task<List<Categoria>> GetCategoriasAsync()
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
 
         return await context.Categorias
             .AsNoTracking()
@@ -31,7 +43,7 @@ public class FinanceService
 
     public async Task<List<Receita>> GetReceitasAsync()
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
 
         return await context.Receitas
             .AsNoTracking()
@@ -44,7 +56,7 @@ public class FinanceService
 
     public async Task<List<Despesa>> GetDespesasAsync()
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
 
         return await context.Despesas
             .AsNoTracking()
@@ -57,7 +69,7 @@ public class FinanceService
 
     public async Task<List<Receita>> GetReceitasPorMesAsync(int ano, int mes)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
         var inicio = new DateTime(ano, mes, 1);
         var fim = inicio.AddMonths(1);
 
@@ -71,7 +83,7 @@ public class FinanceService
 
     public async Task<List<Despesa>> GetDespesasPorMesAsync(int ano, int mes)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
         var inicio = new DateTime(ano, mes, 1);
         var fim = inicio.AddMonths(1);
 
@@ -85,7 +97,7 @@ public class FinanceService
 
     public async Task<decimal> GetTotalReceitasPorMesAsync(int ano, int mes)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
         var inicio = new DateTime(ano, mes, 1);
         var fim = inicio.AddMonths(1);
 
@@ -96,7 +108,7 @@ public class FinanceService
 
     public async Task<decimal> GetTotalReceitasPendentesPorMesAsync(int ano, int mes)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
         var inicio = new DateTime(ano, mes, 1);
         var fim = inicio.AddMonths(1);
 
@@ -107,7 +119,7 @@ public class FinanceService
 
     public async Task<decimal> GetTotalDespesasPorMesAsync(int ano, int mes)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
         var inicio = new DateTime(ano, mes, 1);
         var fim = inicio.AddMonths(1);
 
@@ -118,7 +130,7 @@ public class FinanceService
 
     public async Task<decimal> GetTotalReceitasAsync()
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
 
         return await context.Receitas
             .Where(r => r.DeletedAt == null && r.Recebida)
@@ -127,7 +139,7 @@ public class FinanceService
 
     public async Task<decimal> GetTotalReceitasPendentesAsync()
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
 
         return await context.Receitas
             .Where(r => r.DeletedAt == null && !r.Recebida)
@@ -136,7 +148,7 @@ public class FinanceService
 
     public async Task<decimal> GetTotalDespesasAsync()
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
 
         return await context.Despesas
             .Where(d => d.DeletedAt == null)
@@ -145,7 +157,7 @@ public class FinanceService
 
     public async Task<decimal> GetTotalDespesasPagasPorMesAsync(int ano, int mes)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
         var inicio = new DateTime(ano, mes, 1);
         var fim = inicio.AddMonths(1);
 
@@ -156,7 +168,7 @@ public class FinanceService
 
     public async Task<decimal> GetTotalDespesasPendentesPorMesAsync(int ano, int mes)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
         var inicio = new DateTime(ano, mes, 1);
         var fim = inicio.AddMonths(1);
 
@@ -167,7 +179,7 @@ public class FinanceService
 
     public async Task<DateTime> GetLastChangedAtUtcAsync()
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
 
         var categorias = await context.Categorias
             .Select(c => (DateTime?)c.UpdatedAt)
@@ -186,7 +198,7 @@ public class FinanceService
 
     public async Task<Categoria> EnsureCategoriaAsync(string nome, string tipo)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
 
         var categoria = await context.Categorias
             .FirstOrDefaultAsync(c => c.Nome == nome && c.Tipo == tipo && c.DeletedAt == null);
@@ -210,29 +222,156 @@ public class FinanceService
         return categoria;
     }
 
-    public async Task AddReceitaAsync(string descricao, decimal valor, DateTime data, Guid? categoriaId, bool recebida = true)
+    public async Task<CategoriaOperationResult> AddCategoriaAsync(string nome, string tipo)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        var nomeLimpo = nome?.Trim() ?? string.Empty;
+        var tipoLimpo = tipo?.Trim() ?? string.Empty;
 
-        context.Receitas.Add(new Receita
+        if (string.IsNullOrWhiteSpace(nomeLimpo))
+        {
+            return new CategoriaOperationResult(false, "Informe o nome da categoria.");
+        }
+
+        if (!string.Equals(tipoLimpo, "Receita", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(tipoLimpo, "Despesa", StringComparison.OrdinalIgnoreCase))
+        {
+            return new CategoriaOperationResult(false, "Tipo de categoria inválido.");
+        }
+
+        var tipoNormalizado = string.Equals(tipoLimpo, "Receita", StringComparison.OrdinalIgnoreCase)
+            ? "Receita"
+            : "Despesa";
+
+        await using var context = await CreateContextAsync();
+        var ativas = await context.Categorias
+            .AsNoTracking()
+            .Where(c => c.DeletedAt == null)
+            .ToListAsync();
+
+        var duplicada = ativas.Any(c =>
+            string.Equals(c.Nome.Trim(), nomeLimpo, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(c.Tipo.Trim(), tipoNormalizado, StringComparison.OrdinalIgnoreCase));
+
+        if (duplicada)
+        {
+            return new CategoriaOperationResult(false, $"Já existe uma categoria de {tipoNormalizado.ToLowerInvariant()} chamada '{nomeLimpo}'.");
+        }
+
+        var nowUtc = DateTime.UtcNow;
+        var categoria = new Categoria
         {
             Id = Guid.NewGuid(),
-            Descricao = descricao,
-            Valor = valor,
-            Data = data,
-            CategoriaId = categoriaId,
-            Recebida = recebida,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
-        });
+            Nome = nomeLimpo,
+            Tipo = tipoNormalizado,
+            CreatedAt = nowUtc,
+            UpdatedAt = nowUtc
+        };
+
+        context.Categorias.Add(categoria);
+        await context.SaveChangesAsync();
+        NotificarAlteracaoDados();
+        return new CategoriaOperationResult(true, null, categoria);
+    }
+
+    public async Task<CategoriaOperationResult> RenameCategoriaAsync(Guid id, string novoNome)
+    {
+        var nomeLimpo = novoNome?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(nomeLimpo))
+        {
+            return new CategoriaOperationResult(false, "Informe o novo nome da categoria.");
+        }
+
+        await using var context = await CreateContextAsync();
+        var categoria = await context.Categorias.FirstOrDefaultAsync(c => c.Id == id && c.DeletedAt == null);
+        if (categoria is null)
+        {
+            return new CategoriaOperationResult(false, "Categoria não encontrada.");
+        }
+
+        if (string.Equals(categoria.Nome.Trim(), nomeLimpo, StringComparison.Ordinal))
+        {
+            return new CategoriaOperationResult(true, null, categoria);
+        }
+
+        var ativas = await context.Categorias
+            .AsNoTracking()
+            .Where(c => c.DeletedAt == null && c.Id != id)
+            .ToListAsync();
+
+        var duplicada = ativas.Any(c =>
+            string.Equals(c.Nome.Trim(), nomeLimpo, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(c.Tipo.Trim(), categoria.Tipo.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        if (duplicada)
+        {
+            return new CategoriaOperationResult(false, $"Já existe uma categoria de {categoria.Tipo.ToLowerInvariant()} chamada '{nomeLimpo}'.");
+        }
+
+        categoria.Nome = nomeLimpo;
+        categoria.UpdatedAt = DateTime.UtcNow;
+
+        await context.SaveChangesAsync();
+        NotificarAlteracaoDados();
+        return new CategoriaOperationResult(true, null, categoria);
+    }
+
+    public async Task<CategoriaOperationResult> DeleteCategoriaAsync(Guid id)
+    {
+        await using var context = await CreateContextAsync();
+        var categoria = await context.Categorias.FirstOrDefaultAsync(c => c.Id == id && c.DeletedAt == null);
+        if (categoria is null)
+        {
+            return new CategoriaOperationResult(false, "Categoria não encontrada.");
+        }
+
+        var nowUtc = DateTime.UtcNow;
+        categoria.DeletedAt = nowUtc;
+        categoria.UpdatedAt = nowUtc;
+
+        await context.SaveChangesAsync();
+        NotificarAlteracaoDados();
+        return new CategoriaOperationResult(true, null, categoria);
+    }
+
+    public async Task AddReceitaAsync(string descricao, decimal valor, DateTime data, Guid? categoriaId, bool recebida = true, int repetirMeses = 1)
+    {
+        await using var context = await CreateContextAsync();
+
+        var totalMeses = Math.Max(1, repetirMeses);
+        Guid? grupoId = totalMeses > 1 ? Guid.NewGuid() : null;
+        var nowUtc = DateTime.UtcNow;
+
+        for (int i = 0; i < totalMeses; i++)
+        {
+            context.Receitas.Add(new Receita
+            {
+                Id = Guid.NewGuid(),
+                Descricao = descricao,
+                Valor = valor,
+                Data = data.AddMonths(i),
+                CategoriaId = categoriaId,
+                Recebida = i == 0 && recebida,
+                GrupoId = grupoId,
+                CreatedAt = nowUtc,
+                UpdatedAt = nowUtc
+            });
+        }
 
         await context.SaveChangesAsync();
         NotificarAlteracaoDados();
     }
 
-    public async Task UpdateReceitaAsync(Guid id, string descricao, decimal valor, DateTime data, Guid? categoriaId, bool recebida)
+    public async Task<Receita?> GetReceitaAsync(Guid id)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
+        return await context.Receitas
+            .AsNoTracking()
+            .FirstOrDefaultAsync(r => r.Id == id && r.DeletedAt == null);
+    }
+
+    public async Task UpdateReceitaAsync(Guid id, string descricao, decimal valor, DateTime data, Guid? categoriaId, bool recebida, bool atualizarFuturas = false)
+    {
+        await using var context = await CreateContextAsync();
 
         var receita = await context.Receitas.FirstOrDefaultAsync(r => r.Id == id && r.DeletedAt == null);
         if (receita is null)
@@ -240,12 +379,30 @@ public class FinanceService
             return;
         }
 
+        var dataOriginal = receita.Data;
+        var nowUtc = DateTime.UtcNow;
+
         receita.Descricao = descricao;
         receita.Valor = valor;
         receita.Data = data;
         receita.CategoriaId = categoriaId;
         receita.Recebida = recebida;
-        receita.UpdatedAt = DateTime.UtcNow;
+        receita.UpdatedAt = nowUtc;
+
+        if (atualizarFuturas && receita.GrupoId.HasValue)
+        {
+            var futuras = await context.Receitas
+                .Where(r => r.GrupoId == receita.GrupoId && r.Data > dataOriginal && r.Id != receita.Id && r.DeletedAt == null)
+                .ToListAsync();
+
+            foreach (var futura in futuras)
+            {
+                futura.Descricao = descricao;
+                futura.Valor = valor;
+                futura.CategoriaId = categoriaId;
+                futura.UpdatedAt = nowUtc;
+            }
+        }
 
         await context.SaveChangesAsync();
         NotificarAlteracaoDados();
@@ -253,7 +410,7 @@ public class FinanceService
 
     public async Task MarcarReceitaComoRecebidaAsync(Guid id, bool recebida)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
 
         var receita = await context.Receitas.FirstOrDefaultAsync(r => r.Id == id && r.DeletedAt == null);
         if (receita is null)
@@ -268,9 +425,9 @@ public class FinanceService
         NotificarAlteracaoDados();
     }
 
-    public async Task DeleteReceitaAsync(Guid id)
+    public async Task DeleteReceitaAsync(Guid id, bool excluirFuturas = false)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
 
         var receita = await context.Receitas.FirstOrDefaultAsync(r => r.Id == id);
         if (receita is null)
@@ -278,15 +435,30 @@ public class FinanceService
             return;
         }
 
-        receita.DeletedAt = DateTime.UtcNow;
-        receita.UpdatedAt = receita.DeletedAt.Value;
+        var nowUtc = DateTime.UtcNow;
+        receita.DeletedAt = nowUtc;
+        receita.UpdatedAt = nowUtc;
+
+        if (excluirFuturas && receita.GrupoId.HasValue)
+        {
+            var futuras = await context.Receitas
+                .Where(r => r.GrupoId == receita.GrupoId && r.Data > receita.Data && r.Id != receita.Id && r.DeletedAt == null)
+                .ToListAsync();
+
+            foreach (var futura in futuras)
+            {
+                futura.DeletedAt = nowUtc;
+                futura.UpdatedAt = nowUtc;
+            }
+        }
+
         await context.SaveChangesAsync();
         NotificarAlteracaoDados();
     }
 
     public async Task AddDespesaAsync(string descricao, decimal valor, DateTime data, Guid? categoriaId, DateTime? vencimento, int repetirMeses = 1, bool paga = false)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
 
         Guid? grupoId = repetirMeses > 1 ? Guid.NewGuid() : null;
 
@@ -318,13 +490,13 @@ public class FinanceService
 
     public async Task<Despesa?> GetDespesaAsync(Guid id)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
         return await context.Despesas.FirstOrDefaultAsync(d => d.Id == id && d.DeletedAt == null);
     }
 
     public async Task UpdateDespesaAsync(Guid id, string descricao, decimal valor, DateTime data, Guid? categoriaId, DateTime? vencimento, bool atualizarFuturas = false, bool? paga = null)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
 
         var despesa = await context.Despesas.FirstOrDefaultAsync(d => d.Id == id && d.DeletedAt == null);
         if (despesa is null)
@@ -371,7 +543,7 @@ public class FinanceService
 
     public async Task SetDespesaPagaAsync(Guid id, bool paga)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
 
         var despesa = await context.Despesas.FirstOrDefaultAsync(d => d.Id == id && d.DeletedAt == null);
         if (despesa is null)
@@ -389,7 +561,7 @@ public class FinanceService
 
     public async Task DeleteDespesaAsync(Guid id, bool excluirFuturas = false)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
 
         var despesa = await context.Despesas.FirstOrDefaultAsync(d => d.Id == id);
         if (despesa is null)
@@ -419,7 +591,7 @@ public class FinanceService
 
     public async Task<SyncPackage> CreateSyncPackageAsync()
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
 
         return new SyncPackage
         {
@@ -433,7 +605,7 @@ public class FinanceService
 
     public async Task<bool> ApplySyncPackageAsync(SyncPackage package)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
         bool hasChanges = false;
         bool hasCategoriaChanges = false;
 
@@ -564,7 +736,7 @@ public class FinanceService
 
     public async Task DeduplicateCategoriasAsync()
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
         var activeCategorias = await context.Categorias
             .Where(c => c.DeletedAt == null)
             .ToListAsync();
@@ -607,7 +779,7 @@ public class FinanceService
 
     public async Task ResetLocalDataAsync()
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = await CreateContextAsync();
 
         await context.Database.ExecuteSqlRawAsync("DELETE FROM Despesas; DELETE FROM Receitas; DELETE FROM Categorias;");
 
@@ -626,3 +798,5 @@ public class FinanceService
         NotificarAlteracaoDados();
     }
 }
+
+public record CategoriaOperationResult(bool Success, string? ErrorMessage, Categoria? Categoria = null);
