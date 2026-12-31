@@ -375,6 +375,59 @@
                     </VerticalStackLayout>
                 </Border>
 
+                <!-- Card 5: Suporte e Contato -->
+                <Border Style="{StaticResource CardBorderStyle}">
+                    <VerticalStackLayout Spacing="14">
+                        <VerticalStackLayout Spacing="2">
+                            <Label Text="Suporte e Contato" TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" FontSize="20" FontAttributes="Bold" />
+                            <Label Text="Encontrou algum problema ou tem alguma sugestão? Entre em contato pelo e-mail abaixo."
+                                   FontSize="13"
+                                   TextColor="{AppThemeBinding Light=#64748B, Dark=#9CA3AF}" />
+                        </VerticalStackLayout>
+
+                        <Border Stroke="{AppThemeBinding Light=#CBD5E1, Dark=#1E293B}"
+                                StrokeThickness="1"
+                                BackgroundColor="{AppThemeBinding Light=#F1F5F9, Dark=#0F172A}"
+                                Padding="14,12">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="12" />
+                            </Border.StrokeShape>
+                            <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+                                <Label Text="✉" TextColor="#0284C7" FontSize="15" VerticalOptions="Center" />
+                                <Label Text="{Binding SuporteEmail}"
+                                       TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
+                                       FontSize="14"
+                                       FontAttributes="Bold"
+                                       VerticalOptions="Center" />
+                            </HorizontalStackLayout>
+                        </Border>
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                            <Button Grid.Column="0"
+                                    Text="Enviar E-mail"
+                                    HeightRequest="44"
+                                    FontSize="13"
+                                    FontAttributes="Bold"
+                                    BackgroundColor="#0284C7"
+                                    TextColor="White"
+                                    CornerRadius="10"
+                                    Command="{Binding EnviarEmailSuporteCommand}" />
+
+                            <Button Grid.Column="1"
+                                    Text="Copiar E-mail"
+                                    HeightRequest="44"
+                                    FontSize="13"
+                                    FontAttributes="Bold"
+                                    BackgroundColor="{AppThemeBinding Light=#F1F5F9, Dark=#374151}"
+                                    TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
+                                    BorderColor="{AppThemeBinding Light=#CBD5E1, Dark=Transparent}"
+                                    BorderWidth="1"
+                                    CornerRadius="10"
+                                    Command="{Binding CopiarEmailSuporteCommand}" />
+                        </Grid>
+                    </VerticalStackLayout>
+                </Border>
+
             </VerticalStackLayout>
         </ScrollView>
 
