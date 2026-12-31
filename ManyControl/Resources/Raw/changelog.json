@@ -1,9 +1,41 @@
 [
   {
+    "Numero": "v1.1.0",
+    "DataLancamento": "31/12/2026",
+    "Titulo": "Categorias, Alertas de Vencimento e Mais Fluidez",
+    "IsAtual": true,
+    "Destaques": [
+      {
+        "Tipo": "Novidade",
+        "Titulo": "Categorias personalizadas e resumo no Extrato",
+        "Descricao": "Crie, renomeie e exclua categorias de receitas e despesas, veja tags nos cards e acompanhe o bloco \"Despesas por categoria\" com filtro combinado.",
+        "Icone": "🏷️"
+      },
+      {
+        "Tipo": "Novidade",
+        "Titulo": "Alertas de vencimento e filtro Atrasadas",
+        "Descricao": "Despesas atrasadas ou vencendo nos próximos 3 dias ganham destaque visual, banner de alerta no Início e filtro rápido \"Atrasadas\" no Extrato.",
+        "Icone": "⏰"
+      },
+      {
+        "Tipo": "Novidade",
+        "Titulo": "Receitas recorrentes por meses",
+        "Descricao": "Cadastre receitas repetidas por até 120 meses com edição e exclusão inteligente de parcelas futuras.",
+        "Icone": "🔁"
+      },
+      {
+        "Tipo": "Novidade",
+        "Titulo": "Suporte e Contato no app",
+        "Descricao": "Novo card na aba Sincronia para enviar e-mail ou copiar o contato de suporte com um toque.",
+        "Icone": "✉"
+      }
+    ]
+  },
+  {
     "Numero": "v1.0.27",
     "DataLancamento": "23/12/2026",
     "Titulo": "Pesquisa Instantânea no Extrato",
-    "IsAtual": true,
+    "IsAtual": false,
     "Destaques": [
       {
         "Tipo": "Novidade",
